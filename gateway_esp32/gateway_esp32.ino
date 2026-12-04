@@ -9,12 +9,15 @@
 constexpr int PIN_NSS = 27, PIN_RESET = 14, PIN_DIO0 = 26, PIN_LED = 25;
 constexpr long FREQUENCIA_HZ = 433000000L;
 int64_t ultimaRecepcao = -PERDA_MS;
+int64_t ultimoAviso = 0;
 
 void setup() {
   pinMode(PIN_LED, OUTPUT);
   digitalWrite(PIN_LED, HIGH);
   Serial.begin(115200);
+  Serial.println(F("\nMudaControl ESP32 | gateway de campo"));
   iniciarNuvem();
+  Serial.println(F("LoRa: iniciando SPI (SCK 18, MISO 19, MOSI 23, NSS 27, RST 14)."));
   SPI.begin(18, 19, 23, PIN_NSS);
   while (!iniciarRadio(PIN_NSS, PIN_RESET, PIN_DIO0, FREQUENCIA_HZ)) {
     Serial.println(F("Falha ao iniciar LoRa. Verifique SPI e alimentacao."));
@@ -25,7 +28,7 @@ void setup() {
 
 void loop() {
   const int64_t agora = esp_timer_get_time() / 1000;
-  if (digitalRead(PIN_DIO0)) {
+  if (pacoteDisponivel(PIN_NSS)) {
     const int rssi = LoRa.packetRssi();
     const float snr = LoRa.packetSnr();
     Quadro quadro;
@@ -40,6 +43,11 @@ void loop() {
                     respondeu ? "enviado" : "falhou");
     }
   }
-  digitalWrite(PIN_LED, agora - ultimaRecepcao >= PERDA_MS || (agora / 500) % 2);
-  delay(1);
+  const bool semEnlace = agora - ultimaRecepcao >= PERDA_MS;
+  if (semEnlace && agora - ultimoAviso >= 15000) {
+    ultimoAviso = agora;
+    Serial.printf("LoRa: sem leitura valida do ESP8266 em %ld MHz.\n", FREQUENCIA_HZ / 1000000);
+  }
+  digitalWrite(PIN_LED, semEnlace || (agora / 500) % 2);
+  delay(2);
 }

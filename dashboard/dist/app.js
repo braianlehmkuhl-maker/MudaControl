@@ -12,6 +12,7 @@ try {
 } catch { /* O painel também funciona sem armazenamento do navegador. */ }
 
 let samples = [], intervalMinutes = 30, request = null, message = "";
+let missingFields = [];
 function numeric(value, min, max) {
   if (value == null || String(value).trim() === "") return null;
   const n = Number(value);
@@ -72,8 +73,8 @@ function drawChart(now) {
   for (const s of samples) {
     const t = s.time - (s.age ?? 0) * 1000;
     if (t < start || t > now) continue;
-    if (s.link !== 1 || s.moisture === null || t - lastTime > 75000) finish();
-    if (s.link === 1 && s.moisture !== null) {
+    if (s.link === 0 || s.moisture === null || t - lastTime > 75000) finish();
+    if (s.link !== 0 && s.moisture !== null) {
       segment.push([x(t), y(s.moisture)]);
       lastTime = t;
       count++;
@@ -88,7 +89,8 @@ function render() {
   const now = Date.now(), latest = samples.at(-1), connected = Boolean(config);
   const recent = latest && now - latest.time < 90000;
   const linkKnown = latest && (latest.link === 0 || latest.link === 1);
-  const fresh = recent && latest.link === 1 && latest.age !== null && (now - latest.time) / 1000 + latest.age < 90;
+  // Sem o Field 7, o horario conhecido e o da publicacao no ThingSpeak.
+  const fresh = recent && latest.link !== 0 && now - latest.time + (latest.age ?? 0) * 1000 < 90000;
   el("source").textContent = connected ? "ThingSpeak" : "Demonstração";
   el("configure").querySelector("span").textContent = connected ? "Configurar canal" : "Conectar canal";
   el("subtitle").textContent = connected ? `Canal ${config.id} · Atualização automática a cada 30 s` : "Prévia da estação com leituras simuladas.";
@@ -102,11 +104,17 @@ function render() {
     el("moisture").append(unit);
   }
   el("fill").style.width = (moisture ?? 0) + "%";
-  el("adc").textContent = fresh ? `ADC ${fmt(latest.adc)}${moisture === null ? " · Aguardando calibração" : " · Escala relativa calibrada"}` : "Aguardando leitura atual";
+  const adcDetails = [];
+  if (fresh && latest.adc !== null) adcDetails.push(`ADC ${fmt(latest.adc)}`);
+  if (moisture !== null) adcDetails.push("Escala relativa calibrada");
+  else if (adcDetails.length) adcDetails.push(missingFields.includes(1) ? "Field 1 desabilitado" : "Aguardando calibração");
+  el("adc").textContent = adcDetails.join(" · ") || "Aguardando leitura atual";
   status("gateway", !latest ? "Aguardando" : recent ? "Online" : "Sem atualização", recent ? "good" : latest ? "warn" : "");
   el("published").textContent = latest ? "Publicação em " + fullTime.format(latest.time) : "Aguardando publicação";
   status("linkState", recent && linkKnown ? (latest.link ? "Conectado" : "Sem sinal") : "Desconhecido", recent && linkKnown ? (latest.link ? "good" : "warn") : "");
-  el("signal").textContent = fresh ? `RSSI ${fmt(latest.rssi, " dBm")} · SNR ${fmt(latest.snr, " dB")}` : "ESP8266 ⇄ ESP32";
+  if (recent && !linkKnown) el("signal").textContent = "Estado ausente no Field 5";
+  else if (fresh) el("signal").textContent = `RSSI ${fmt(latest.rssi, " dBm")} · SNR ${fmt(latest.snr, " dB")}`;
+  else el("signal").textContent = "ESP8266 ⇄ ESP32";
   el("rows").replaceChildren();
   for (const s of samples.slice(-6).reverse()) {
     const row = document.createElement("tr");
@@ -141,7 +149,11 @@ async function refresh() {
     if (!Array.isArray(data?.feeds)) throw new Error();
     if (request !== controller) return;
     samples = data.feeds.map(decode).filter(s => Number.isFinite(s.time)).sort((a,b) => a.time-b.time);
+    missingFields = data.channel ? [1,2,3,4,5,6,7].filter(n => !Object.hasOwn(data.channel, "field" + n)) : [];
     message = samples.length ? "" : "Canal conectado. Aguardando a primeira publicação do ESP32.";
+    if (missingFields.length) {
+      message = `O canal não informa os campos ${missingFields.join(", ")}. Habilite-os em Channel Settings no ThingSpeak e salve para receber a telemetria completa nas próximas publicações.`;
+    }
   } catch {
     if (request !== controller) return;
     message = "Falha ao consultar o ThingSpeak. Confira a internet, o ID do canal e a chave de leitura. Nova tentativa automática em até 30 s.";
@@ -155,6 +167,7 @@ function changeChannel(next) {
   request = null;
   config = next;
   samples = [];
+  missingFields = [];
   message = next ? "Consultando o canal…" : "";
   try {
     if (next) sessionStorage.setItem(storeName, JSON.stringify(next));

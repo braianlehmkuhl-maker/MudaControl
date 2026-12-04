@@ -29,6 +29,21 @@ inline bool iniciarRadio(int nss, int rst, int dio0, long frequencia) {
   return true;
 }
 
+inline uint8_t lerFlagsRadio(int nss) {
+  SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
+  digitalWrite(nss, LOW);
+  SPI.transfer(0x12);  // SX127x RegIrqFlags
+  const uint8_t flags = SPI.transfer(0);
+  digitalWrite(nss, HIGH);
+  SPI.endTransaction();
+  return flags;
+}
+
+inline bool pacoteDisponivel(int nss) {
+  const uint8_t flags = lerFlagsRadio(nss);
+  return flags != 0xFF && (flags & 0x40);  // RxDone
+}
+
 inline bool transmitir(const Quadro& quadro, int nss) {
   if (!LoRa.beginPacket()) return false;
   LoRa.write(reinterpret_cast<const uint8_t*>(&quadro), sizeof(quadro));
@@ -37,12 +52,7 @@ inline bool transmitir(const Quadro& quadro, int nss) {
   bool concluido = false;
   while (!concluido && uint32_t(millis() - inicio) < 500) {
     delay(1);
-    SPI.beginTransaction(SPISettings(1000000, MSBFIRST, SPI_MODE0));
-    digitalWrite(nss, LOW);
-    SPI.transfer(0x12);      // SX127x RegIrqFlags
-    const uint8_t flags = SPI.transfer(0);
-    digitalWrite(nss, HIGH);
-    SPI.endTransaction();
+    const uint8_t flags = lerFlagsRadio(nss);
     concluido = flags != 0xFF && (flags & 0x08);   // TxDone
   }
   LoRa.idle();
@@ -50,7 +60,7 @@ inline bool transmitir(const Quadro& quadro, int nss) {
   return concluido;
 }
 
-// Chamar somente com DIO0 alto (RxDone) para manter recepcao continua.
+// Chamar somente apos RxDone para manter a recepcao continua entre pacotes.
 inline bool lerQuadro(Quadro& quadro, char tipo) {
   const int tamanho = LoRa.parsePacket();   // tambem verifica o CRC
   bool lido = tamanho == sizeof(quadro);

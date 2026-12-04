@@ -9,11 +9,7 @@
 #include <time.h>
 #include <ctype.h>
 
-#if __has_include("segredos.h")
-#include "segredos.h"
-#else
-#include "segredos.exemplo.h"
-#endif
+#include "segredos.h"  // Copie segredos.exemplo.h para este nome antes de compilar.
 
 static QueueHandle_t fila;
 constexpr uint32_t PUBLICACAO_MS = 30000;
@@ -94,24 +90,38 @@ static void publicar() {
 }
 
 static void tarefaNuvem(void*) {
+  Serial.println(F("Wi-Fi: conectando para publicar no ThingSpeak."));
+  WiFi.onEvent([](WiFiEvent_t, WiFiEventInfo_t info) {
+    const auto motivo = static_cast<wifi_err_reason_t>(info.wifi_sta_disconnected.reason);
+    Serial.printf("Wi-Fi: desconexao %u (%s).\n", (unsigned)motivo, WiFi.STA.disconnectReasonName(motivo));
+  }, ARDUINO_EVENT_WIFI_STA_DISCONNECTED);
   WiFi.mode(WIFI_STA);
   WiFi.setAutoReconnect(true);
   WiFi.begin(WIFI_SSID, WIFI_SENHA);
   configTime(0, 0, "pool.ntp.org", "time.cloudflare.com");
   uint32_t ultimaTentativaWifi = millis();
   uint32_t ultimaPublicacao = millis() - PUBLICACAO_MS;
+  bool wifiConectado = false;
   for (;;) {
     const uint32_t agora = millis();
-    if (WiFi.status() != WL_CONNECTED) {
+    const wl_status_t estado = WiFi.status();
+    if (estado != WL_CONNECTED) {
+      wifiConectado = false;
       if (agora - ultimaTentativaWifi >= 20000) {
         ultimaTentativaWifi = agora;
         WiFi.reconnect();
-        Serial.println(F("Reconectando Wi-Fi."));
+        Serial.printf("Reconectando Wi-Fi (status %d).\n", (int)estado);
       }
-    } else if (agora - ultimaPublicacao >= PUBLICACAO_MS) {
-      ultimaPublicacao = agora;
-      if (time(nullptr) > 1700000000) publicar();
-      else Serial.println(F("Aguardando sincronizacao NTP para iniciar HTTPS."));
+    } else {
+      if (!wifiConectado) {
+        Serial.println(F("Wi-Fi conectado."));
+        wifiConectado = true;
+      }
+      if (agora - ultimaPublicacao >= PUBLICACAO_MS) {
+        ultimaPublicacao = agora;
+        if (time(nullptr) > 1700000000) publicar();
+        else Serial.println(F("Aguardando sincronizacao NTP para iniciar HTTPS."));
+      }
     }
     vTaskDelay(pdMS_TO_TICKS(500));
   }
@@ -119,7 +129,8 @@ static void tarefaNuvem(void*) {
 
 void iniciarNuvem() {
   if (!WIFI_SSID[0] || !THINGSPEAK_WRITE_KEY[0]) {
-    Serial.println(F("Para ativar o ThingSpeak, configure segredos.h. LoRa ativo localmente."));
+    Serial.printf("ThingSpeak desativado nesta compilacao: WIFI_SSID %s, THINGSPEAK_WRITE_KEY %s.\n",
+                  WIFI_SSID[0] ? "preenchido" : "vazio", THINGSPEAK_WRITE_KEY[0] ? "preenchida" : "vazia");
     return;
   }
   fila = xQueueCreate(1, sizeof(LeituraRadio));

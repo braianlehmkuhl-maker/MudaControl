@@ -8,8 +8,8 @@ constexpr int PIN_NSS = 15, PIN_RESET = 4, PIN_DIO0 = 5, PIN_LED = 16;
 constexpr long FREQUENCIA_HZ = 433000000L;
 constexpr uint32_t INTERVALO_MS = 10000, PERDA_MS = 35000;
 // Substitua pelos valores do Monitor Serial medidos no seu solo.
-constexpr int ADC_SECO = -1;
-constexpr int ADC_UMIDO = -1;
+constexpr int ADC_SECO = 800;
+constexpr int ADC_UMIDO = 400;
 constexpr bool CALIBRADO = ADC_SECO >= 0 && ADC_SECO <= 1023 && ADC_UMIDO >= 0 &&
                            ADC_UMIDO <= 1023 && ADC_SECO != ADC_UMIDO;
 
@@ -50,7 +50,7 @@ void setup() {
 
 void loop() {
   const uint32_t agora = millis();
-  if (digitalRead(PIN_DIO0)) {
+  if (pacoteDisponivel(PIN_NSS)) {
     Quadro ack;
     if (lerQuadro(ack, 'A') && aguardaAck && ack.sequencia == leitura.sequencia &&
         ack.adc == leitura.adc && ack.umidade == leitura.umidade) {

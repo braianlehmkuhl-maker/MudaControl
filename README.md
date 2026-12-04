@@ -59,7 +59,7 @@ O PDF de bancada acompanha o teste manual de PING/PONG. Para monitorar o solo, g
 2. No **Gerenciador de Bibliotecas**, instale **LoRa** por *Sandeep Mistry*, versão 0.8.0. [Biblioteca LoRa](https://github.com/sandeepmistry/arduino-LoRa)
 3. Em cada sketch, confira `FREQUENCIA_HZ`. O projeto parte dos **433 MHz** e dos **5 dBm** do teste de bancada. Use rádios e antenas da mesma banda nas duas pontas e selecione uma frequência compatível com o módulo e permitida para o local de operação.
 4. Para o campo, selecione **NodeMCU 1.0 (ESP-12E Module)** ou a sua **LOLIN(WEMOS) D1 mini**, escolha a porta USB correspondente e carregue o [sketch do ESP8266](teste_lora_esp8266/teste_lora_esp8266.ino). Os envios começam automaticamente.
-5. Na pasta do gateway, copie `segredos.exemplo.h` para `segredos.h`. Na cópia, preencha `WIFI_SSID`, `WIFI_SENHA` e `THINGSPEAK_WRITE_KEY`. Guarde a cópia somente no computador e no firmware do ESP32. O rádio pode ser testado antes de configurar as credenciais. [Modelo de configuração](gateway_esp32/segredos.exemplo.h)
+5. Na pasta do gateway, copie `segredos.exemplo.h` para `segredos.h` se este último ainda não existir. Preencha `WIFI_SSID`, `WIFI_SENHA` e `THINGSPEAK_WRITE_KEY` em `segredos.h` e salve antes de compilar e carregar. Para testar apenas o rádio, use uma cópia com os valores vazios. Guarde a cópia preenchida somente no computador e no firmware do ESP32. [Modelo de configuração](gateway_esp32/segredos.exemplo.h)
 6. Para a base, selecione **ESP32 Dev Module**, escolha sua porta e carregue o [sketch do ESP32](gateway_esp32/gateway_esp32.ino). Abra os monitores seriais a **115200 baud**. Para publicar, o ESP32 precisa de internet, acesso a NTP para acertar o relógio e HTTPS para o ThingSpeak.
 
 ## Calibrar o HW-390
@@ -82,6 +82,10 @@ Para hospedar uma cópia em uma conta própria, o painel é estático e está pr
 O **ThingSpeak** atende ao projeto não comercial com até quatro canais, três milhões de mensagens por ano e intervalo mínimo de 15 segundos por canal. Uma base enviando a cada 30 segundos usa cerca de 1,05 milhão de mensagens por ano. O **Adafruit IO Free** é uma alternativa com dashboards prontos, 10 feeds, retenção de 30 dias e até 30 pontos por minuto. A integração entregue usa o ThingSpeak. [Licença do ThingSpeak](https://thingspeak.mathworks.com/pages/license_faq) · [Planos do Adafruit IO](https://io.adafruit.com/api/docs/)
 
 ## Teste de bancada e de acesso remoto
+
+No Monitor Serial do ESP32, `Gateway aguardando leitura do campo` indica que a inicialização do rádio terminou. Cada `RX #` indica uma medição válida. No ESP8266, o `ACK #` correspondente confirma a ida e a volta. A mensagem `Wi-Fi conectado` confirma a associação à rede, e `ThingSpeak: entrada` seguida de um número confirma que o canal aceitou uma publicação. O gateway também publica seu estado enquanto aguarda a primeira medição.
+
+Se houver `RX #` seguido de `Wi-Fi: desconexao 201 (NO_AP_FOUND)`, confira se o ponto de acesso anuncia a rede de 2,4 GHz no local do ESP32 e se o nome coincide exatamente com `WIFI_SSID`, incluindo espaços e maiúsculas. Ao alterar `segredos.h`, salve o arquivo, recompile e carregue o gateway.
 
 | Ação | Resultado esperado |
 | --- | --- |
