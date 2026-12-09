@@ -1,0 +1,18 @@
+COM8 +0s [INFO][ESP8266] LoRa configurado: 433000000 Hz SF7 BW125k CR4/5 sync=0x12 CRC ligado, NSS=15 RST=4 DIO0=5
+COM8 +0s TX #1  ADC=5  umidade=100%
+COM5 +1s [LOG][ESP32][155 ms] INIT_MODO_RX modo_observado=0x80 esperado_mascarado=0x85
+COM5 +1s [INFO][ESP32] LoRa configurado: 433000000 Hz SF7 BW125k CR4/5 sync=0x12 CRC ligado, NSS=27 RST=14 DIO0=26
+COM5 +1s Gateway aguardando leitura do campo
+COM8 +10s [LOG][ESP8266] Sem confirmacao para seq=1 antes do proximo envio.
+COM8 +10s [LOG][ESP8266][10100 ms] ACK_AUSENTE versao=0x12 modo=0x85 irq=0x08
+COM8 +10s TX #2  ADC=6  umidade=100%
+COM5 +15s [LOG][ESP32][15001 ms] RX_SEM_LEITURA versao=0x12 modo=0x80 irq=0x00
+COM8 +20s [LOG][ESP8266] Sem confirmacao para seq=2 antes do proximo envio.
+COM8 +20s [LOG][ESP8266][20101 ms] ACK_AUSENTE versao=0x12 modo=0x85 irq=0x08
+COM8 +20s TX #3  ADC=6  umidade=100%
+COM8 +30s [LOG][ESP8266] Sem confirmacao para seq=3 antes do proximo envio.
+COM8 +30s [LOG][ESP8266][30100 ms] ACK_AUSENTE versao=0x12 modo=0x85 irq=0x08
+COM8 +30s TX #4  ADC=6  umidade=100%
+COM5 +30s [LOG][ESP32][30001 ms] RX_SEM_LEITURA versao=0x12 modo=0x80 irq=0x00
+COM8 +40s [LOG][ESP8266] Sem confirmacao para seq=4 antes do proximo envio.
+COM8 +40s [LOG][ESP8266][40100 ms] ACK_AUSENTE versao=0x12 modo=0x85 irq=0x08
