@@ -7,6 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <title>MudaControl · Monitoramento do solo</title>
   <link rel="stylesheet" href="style.css">
+  <script src="config.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -17,6 +18,8 @@
     <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a4.5 4.5 0 1 1 .5-9 6 6 0 0 1 11.3-.8A5 5 0 0 1 18 18Z"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-6 3-1 1a3.5 3.5 0 0 0 5 5l3-3a3.5 3.5 0 0 0 0-5M9 13a3.5 3.5 0 0 1 0-5l3-3a3.5 3.5 0 0 1 5 5l-1 1"/></symbol>
     <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
+    <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
   </svg>
   <header><div class="wrap bar">
     <a class="brand" href="#main"><span class="brand-icon"><svg><use href="#leaf"/></svg></span>MudaControl</a>
@@ -25,11 +28,21 @@
   </div></header>
   <main id="main" class="wrap">
     <div class="intro"><div><h1>Monitoramento do solo</h1><p id="subtitle">Prévia da estação com leituras simuladas.</p></div>
-      <button id="configure" class="primary"><svg><use href="#link"/></svg><span>Conectar canal</span></button></div>
+      <div class="actions">
+        <button id="adjust" type="button"><svg><use href="#sliders"/></svg><span>Ajustar umidade</span></button>
+        <button id="configure" class="primary" type="button"><svg><use href="#link"/></svg><span>Conectar canal</span></button>
+      </div></div>
     <p id="notice" role="status" hidden></p>
     <section class="metrics" aria-label="Resumo da estação">
-      <article class="card feature"><h2><svg><use href="#drop"/></svg>Umidade do solo</h2>
-        <div class="reading" id="moisture">—</div><div class="meter" aria-hidden="true"><i id="fill"></i></div><p id="adc">Aguardando leitura</p></article>
+      <article class="card feature">
+        <div class="feature-body">
+          <h2><svg><use href="#drop"/></svg>Umidade do solo<span id="moistureState" class="chip">—</span></h2>
+          <div class="reading" id="moisture">—</div>
+          <div class="meter" aria-hidden="true"><b id="band"></b><i id="fill"></i></div>
+          <div class="feature-foot"><p id="range">Faixa ideal —</p><p id="adc">Aguardando leitura</p></div>
+        </div>
+        <div id="seedling" class="seedling" role="img" aria-label="Ilustração da muda"></div>
+      </article>
       <article class="card metric"><h2><svg><use href="#radio"/></svg>Enlace LoRa</h2>
         <strong id="linkState">—</strong><p id="signal">ESP8266 ⇄ ESP32</p></article>
       <article class="card metric"><h2><svg><use href="#cloud"/></svg>Gateway ESP32</h2>
@@ -37,20 +50,72 @@
     </section>
     <section class="card plot-card">
       <div class="section-head"><div><h2>Histórico de umidade</h2><p id="plotSubtitle">Umidade relativa do solo (%)</p></div>
-        <div role="group" aria-label="Intervalo do gráfico" class="periods"><button data-min="10" aria-pressed="false">10 min</button><button data-min="30" aria-pressed="true">30 min</button><button data-min="45" aria-pressed="false">45 min</button></div>
+        <div class="controls">
+          <div role="group" aria-label="Intervalo dos gráficos" class="periods">
+            <button type="button" data-period="10m" aria-pressed="false">10 min</button>
+            <button type="button" data-period="30m" aria-pressed="true">30 min</button>
+            <button type="button" data-period="6h" aria-pressed="false">6 h</button>
+            <button type="button" data-period="24h" aria-pressed="false">24 h</button>
+            <button type="button" data-period="7d" aria-pressed="false">7 dias</button>
+          </div>
+          <button type="button" id="exportCsv" class="ghost"><svg><use href="#download"/></svg><span>Exportar CSV</span></button>
+        </div>
       </div>
-      <div id="plot"><svg id="chart" role="img" aria-label="Histórico de umidade do solo"></svg><p id="plotEmpty" hidden></p></div>
+      <div class="plot"><svg id="chart" class="chart" role="img" aria-label="Histórico de umidade do solo"></svg><p id="plotEmpty" class="plot-empty" hidden></p></div>
+    </section>
+    <section class="card plot-card">
+      <div class="section-head"><div><h2>Sinal LoRa</h2><p>Potência (RSSI) e relação sinal-ruído (SNR) recebidas no gateway</p></div>
+        <div class="legend" aria-hidden="true"><span class="key rssi">RSSI (dBm)</span><span class="key snr">SNR (dB)</span><span class="key lim">Limite SF9</span></div>
+      </div>
+      <div class="plot"><svg id="signalChart" class="chart" role="img" aria-label="Histórico do sinal LoRa"></svg><p id="signalEmpty" class="plot-empty" hidden></p></div>
     </section>
     <section class="card records"><div class="section-head"><h2>Últimas transmissões</h2><span class="section-meta"><svg><use href="#timer"/></svg>Horário local</span></div>
-      <div class="scroll"><table><thead><tr><th>Publicação</th><th>Umidade</th><th>ADC</th><th>Sinal LoRa</th><th>Sequência</th><th>Enlace</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Publicação</th><th>Umidade</th><th>ADC</th><th>RSSI</th><th>SNR</th><th>Sequência</th><th>Enlace</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
   </main>
+  <footer class="wrap"><span><svg><use href="#leaf"/></svg>MudaControl</span><span>ESP8266 · LoRa 433 MHz · ESP32 · ThingSpeak</span></footer>
   <dialog id="settings" aria-labelledby="dialogTitle"><form id="channelForm">
     <h2 id="dialogTitle">Conectar ao ThingSpeak</h2><p>Use os dados da aba API Keys do seu canal. A conexão fica salva nesta sessão do navegador.</p>
     <label for="channel">ID do canal</label><input id="channel" required inputmode="numeric" pattern="[1-9][0-9]*" placeholder="Ex.: 123456" maxlength="12">
     <label for="readKey">Chave de leitura <span>(canal privado)</span></label><input id="readKey" type="password" autocomplete="off" placeholder="Read API Key">
     <div class="dialog-actions"><button type="button" id="cancel">Cancelar</button><button class="primary">Conectar</button></div>
-    <button type="button" id="disconnect" hidden>Desconectar e voltar à demonstração</button>
+    <button type="button" id="disconnect" class="link-button" hidden>Desconectar e voltar à demonstração</button>
+  </form></dialog>
+  <dialog id="adjustDialog" class="wide" aria-labelledby="adjustTitle"><form id="adjustForm" novalidate>
+    <h2 id="adjustTitle">Ajustar umidade</h2>
+    <p>Os ajustes ficam salvos neste navegador e recalculam todo o histórico a partir do ADC. O ESP8266 não precisa ser regravado.</p>
+    <div class="live"><span>Leitura atual</span><strong id="adcNow">—</strong><span id="adcNowInfo"></span></div>
+    <fieldset>
+      <legend>Calibração do sensor</legend>
+      <p class="hint">Com a haste no substrato <b>seco</b>, espere estabilizar e use a leitura atual. Depois repita com o substrato <b>úmido</b> (encharcado e escorrido).</p>
+      <div class="pair">
+        <div><label for="dry">ADC no solo seco <span>(0%)</span></label>
+          <div class="with-button"><input id="dry" type="number" inputmode="numeric" min="0" max="1023" step="1" placeholder="Ex.: 800"><button type="button" data-capture="dry">Usar leitura atual</button></div></div>
+        <div><label for="wet">ADC no solo úmido <span>(100%)</span></label>
+          <div class="with-button"><input id="wet" type="number" inputmode="numeric" min="0" max="1023" step="1" placeholder="Ex.: 400"><button type="button" data-capture="wet">Usar leitura atual</button></div></div>
+      </div>
+      <button type="button" id="useFirmware" class="link-button">Limpar e usar a calibração do sensor (firmware)</button>
+    </fieldset>
+    <fieldset>
+      <legend>Faixa ideal</legend>
+      <div class="species-row"><div class="species-fields">
+      <label for="species">Espécie da muda</label>
+      <select id="species">
+        <option value="">Personalizada</option>
+        <option value="imbuia">Imbuia (Ocotea porosa)</option>
+        <option value="araucaria">Araucária (Araucaria angustifolia)</option>
+        <option value="pinus">Pinus (Pinus taeda / elliottii)</option>
+        <option value="pinusRust">Pinus · rustificação (1–2 meses antes do plantio)</option>
+      </select>
+      <p class="hint" id="speciesHint"></p>
+      </div><div id="speciesPreview" class="seedling preview" aria-hidden="true"></div></div>
+      <div class="pair">
+        <div><label for="rangeMin">Mínimo <span>(%)</span></label><input id="rangeMin" type="number" inputmode="numeric" min="0" max="100" step="1" required></div>
+        <div><label for="rangeMax">Máximo <span>(%)</span></label><input id="rangeMax" type="number" inputmode="numeric" min="0" max="100" step="1" required></div>
+      </div>
+    </fieldset>
+    <p id="adjustMessage" class="field-message" role="status" aria-live="polite"></p>
+    <div class="dialog-actions"><button type="button" id="adjustCancel">Cancelar</button><button id="adjustSave" class="primary">Salvar</button></div>
   </form></dialog>
 </body>
 </html>

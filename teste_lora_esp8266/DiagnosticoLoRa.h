@@ -50,7 +50,10 @@ constexpr int PIN_SCK = 18, PIN_MISO = 19, PIN_MOSI = 23, PIN_NSS = 27, PIN_RST 
 #endif
 
 constexpr long FREQUENCIA_HZ = 433000000L;  // igual a producao
-constexpr int POTENCIA_DBM = 5;             // 2..17 (PA_BOOST); baixo para nao forcar o PA sem antena
+constexpr int SF = 9;                       // igual a LORA_SF do RadioCampo.h
+constexpr int POTENCIA_DBM = 17;            // igual a LORA_POTENCIA_DBM do RadioCampo.h (2..17, PA_BOOST)
+constexpr float LIMITE_SNR = -2.5f * (SF - 4);  // menor SNR que o SX127x ainda demodula (SF9: -12,5 dB)
+constexpr uint32_t ESPERA_RESPOSTA_MS = 1500;   // ping + resposta em SF9 levam ~450 ms no ar
 constexpr uint32_t HELLO_MS = 3000;         // intervalo base dos HELLO no modo continuo
 constexpr int PINGS_TESTE = 20;             // pings do teste de sinal
 constexpr uint32_t PAR_PERDIDO_MS = 20000;  // sem HELLO da outra placa por este tempo = sinal perdido
@@ -70,7 +73,7 @@ enum : uint8_t { MODO_SLEEP = 0x80, MODO_STDBY = 0x81, MODO_TX = 0x83, MODO_RX_C
 constexpr uint8_t IRQ_TX_DONE = 0x08, IRQ_CRC_ERR = 0x20, IRQ_RX_DONE = 0x40;
 constexpr uint8_t VERSAO_SX127X = 0x12;
 constexpr uint8_t MODEM_CONFIG_1 = 0x72;  // BW 125 kHz, CR 4/5, cabecalho explicito
-constexpr uint8_t MODEM_CONFIG_2 = 0x74;  // SF7, CRC ligado
+constexpr uint8_t MODEM_CONFIG_2 = (SF << 4) | 0x04;  // SF, CRC ligado
 constexpr uint32_t FRF = (uint32_t)(((uint64_t)FREQUENCIA_HZ << 19) / 32000000ULL);
 
 // Registradores lidos logo apos o reset e seus valores de fabrica.
@@ -355,7 +358,7 @@ void configurarLoRa() {
 }
 
 float tempoNoArMs(uint8_t n) {
-  const int sf = 7, cr = 1, crc = 1;
+  const int sf = SF, cr = 1, crc = 1;
   const float tsym = (float)(1 << sf) / 125000.0f * 1000.0f;
   const int num = 8 * n - 4 * sf + 28 + 16 * crc;
   const int den = 4 * sf;
@@ -440,8 +443,8 @@ bool ehDiag(const Pacote& p) {
 // ------------------------------ Etapas ------------------------------
 void testarPlaca() {
   titulo(1, "Placa e alimentacao");
-  Serial.printf("  Placa: %s id %06lX | %ld Hz, SF7, BW125k, CR4/5, sync 0x12, %d dBm\n", PLACA,
-                (unsigned long)meuId, FREQUENCIA_HZ, POTENCIA_DBM);
+  Serial.printf("  Placa: %s id %06lX | %ld Hz, SF%d, BW125k, CR4/5, sync 0x12, %d dBm\n", PLACA,
+                (unsigned long)meuId, FREQUENCIA_HZ, SF, POTENCIA_DBM);
   Serial.printf("  Pinos: %s | %s | %s\n", sinal("SCK", PIN_SCK).c_str(), sinal("MISO", PIN_MISO).c_str(),
                 sinal("MOSI", PIN_MOSI).c_str());
   Serial.printf("         %s | %s | %s\n", sinal("NSS", PIN_NSS).c_str(), sinal("RST", PIN_RST).c_str(),
@@ -990,8 +993,8 @@ String nomeRemoto() {
 const char* classificar(float snr) {
   if (snr >= 5) return "excelente";
   if (snr >= 0) return "bom";
-  if (snr >= -5) return "fraco";
-  return "critico (perto do limite de -7,5 dB do SF7)";
+  if (snr >= LIMITE_SNR + 5) return "fraco";
+  return "critico (perto do limite de SNR do SF)";
 }
 
 int perdaPct(const Direcao& d) {
@@ -1255,7 +1258,7 @@ void executarTesteSinal() {
       continue;
     }
     bool ok = false;
-    while (!ok && millis() - t0 < 800) {
+    while (!ok && millis() - t0 < ESPERA_RESPOSTA_MS) {
       if (!pacoteDisponivel(p)) {
         delay(1);
         continue;
@@ -1294,7 +1297,7 @@ void executarTesteSinal() {
     snprintf(txt, sizeof(txt), "MCDIAG|F|%lu", (unsigned long)tid);
     const uint32_t t0 = millis();
     enviarTexto(txt);
-    while (!temTotal && millis() - t0 < 800) {
+    while (!temTotal && millis() - t0 < ESPERA_RESPOSTA_MS) {
       if (!pacoteDisponivel(p)) {
         delay(1);
         continue;

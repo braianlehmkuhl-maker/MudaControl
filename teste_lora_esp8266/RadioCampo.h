@@ -39,6 +39,12 @@ inline void logEstadoRadio(const char* evento, int nss) {
                 PLACA_LORA, millis(), evento, versao, modo, irq);
 }
 
+// Configuracao de alcance. As duas placas (e o DiagnosticoLoRa.h) precisam usar os mesmos valores.
+// SF9: ~6 dB mais sensivel que SF7; um quadro de 11 bytes leva ~145 ms no ar (cabe no limite de 500 ms do TX).
+// 17 dBm: maximo do PA_BOOST sem o modo de 20 dBm. Confira o limite de potencia da Anatel para 433 MHz.
+constexpr int LORA_SF = 9;
+constexpr int LORA_POTENCIA_DBM = 17;
+
 inline bool iniciarRadio(int nss, int rst, int dio0, long frequencia) {
   LoRa.setPins(nss, rst, dio0);
   LoRa.setSPIFrequency(1000000);
@@ -46,11 +52,11 @@ inline bool iniciarRadio(int nss, int rst, int dio0, long frequencia) {
     logEstadoRadio("INIT_SPI", nss);
     return false;
   }
-  LoRa.setSpreadingFactor(7);
+  LoRa.setSpreadingFactor(LORA_SF);
   LoRa.setSignalBandwidth(125000);
   LoRa.setCodingRate4(5);
   LoRa.setSyncWord(0x12);
-  LoRa.setTxPower(5);
+  LoRa.setTxPower(LORA_POTENCIA_DBM);
   LoRa.enableCrc();
   LoRa.receive();
   // A transicao para recepcao pode terminar depois da escrita em RegOpMode.
@@ -65,8 +71,8 @@ inline bool iniciarRadio(int nss, int rst, int dio0, long frequencia) {
     Serial.printf("[LOG][%s][%lu ms] INIT_MODO_RX modo_observado=0x%02X esperado_mascarado=0x85\n",
                   PLACA_LORA, millis(), modo);
   }
-  Serial.printf("[INFO][%s] LoRa configurado: %ld Hz SF7 BW125k CR4/5 sync=0x12 CRC ligado, NSS=%d RST=%d DIO0=%d\n",
-                PLACA_LORA, frequencia, nss, rst, dio0);
+  Serial.printf("[INFO][%s] LoRa configurado: %ld Hz SF%d BW125k CR4/5 %d dBm sync=0x12 CRC ligado, NSS=%d RST=%d DIO0=%d\n",
+                PLACA_LORA, frequencia, LORA_SF, LORA_POTENCIA_DBM, nss, rst, dio0);
   return true;
 }
 

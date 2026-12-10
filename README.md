@@ -30,10 +30,10 @@ Monte com as placas desligadas. Cada rádio deve compartilhar o GND com seu pró
 
 Se A0 aceitar até 1,0 V, ou se você ainda não identificou a revisão, use **AO → 27 kΩ → A0** e **A0 → 10 kΩ → GND**. Com 3,3 V em AO, esse divisor entrega cerca de 0,89 V a uma entrada de alta impedância. Meça o ponto médio em relação ao GND antes de conectá-lo. Faça a calibração com a ligação definitiva, pois o divisor altera a escala do ADC. Mantenha o conector e a eletrônica do HW-390 acima do solo e fora da água.
 
-## Preparar o canal privado
+## Preparar o canal
 
 1. Entre no ThingSpeak com sua conta MathWorks e abra **Channels → My Channels → New Channel**. Dê um nome ao canal, habilite os sete campos na ordem da tabela e clique em **Save Channel**. [Criar um canal](https://www.mathworks.com/help/thingspeak/collect-data-in-a-new-channel.html)
-2. Em **Sharing**, selecione o acesso privado. Anote o **Channel ID**. Na aba **API Keys**, separe a **Write API Key** para o ESP32 e a **Read API Key** para o painel. [Permissões de leitura e de escrita](https://www.mathworks.com/help/thingspeak/channel-control.html)
+2. Em **Sharing**, selecione **Share channel view with everyone** (canal público). Assim o painel lê o canal sem nenhuma chave no site; qualquer pessoa com o Channel ID vê as leituras, mas só quem tem a **Write API Key** publica. Anote o **Channel ID** e, na aba **API Keys**, separe a **Write API Key** para o ESP32. [Permissões de leitura e de escrita](https://www.mathworks.com/help/thingspeak/channel-control.html)
 
 | Campo | Nome sugerido | O que representa |
 | --- | --- | --- |
@@ -57,27 +57,60 @@ O PDF de bancada acompanha o teste manual de PING/PONG. Para monitorar o solo, g
    ```
 
 2. No **Gerenciador de Bibliotecas**, instale **LoRa** por *Sandeep Mistry*, versão 0.8.0. [Biblioteca LoRa](https://github.com/sandeepmistry/arduino-LoRa)
-3. Em cada sketch, confira `FREQUENCIA_HZ`. O projeto parte dos **433 MHz** e dos **5 dBm** do teste de bancada. Use rádios e antenas da mesma banda nas duas pontas e selecione uma frequência compatível com o módulo e permitida para o local de operação.
+3. Em cada sketch, confira `FREQUENCIA_HZ`. O projeto usa **433 MHz**, **SF9** e **17 dBm**, configurados para alcance em `LORA_SF` e `LORA_POTENCIA_DBM` no `RadioCampo.h`. As duas placas e o `DiagnosticoLoRa.h` precisam usar os mesmos valores. Use rádios e antenas da mesma banda nas duas pontas e selecione uma frequência e uma potência permitidas para o local de operação (confira os limites da Anatel). Com 17 dBm, o módulo consome até ~120 mA durante a transmissão: um capacitor de 100 µF entre VCC e GND do módulo evita quedas de tensão.
 4. Para o campo, selecione **NodeMCU 1.0 (ESP-12E Module)** ou a sua **LOLIN(WEMOS) D1 mini**, escolha a porta USB correspondente e carregue o [sketch do ESP8266](teste_lora_esp8266/teste_lora_esp8266.ino). Os envios começam automaticamente.
 5. Na pasta do gateway, copie `segredos.exemplo.h` para `segredos.h` se este último ainda não existir. Preencha `WIFI_SSID`, `WIFI_SENHA` e `THINGSPEAK_WRITE_KEY` em `segredos.h` e salve antes de compilar e carregar. Para testar apenas o rádio, use uma cópia com os valores vazios. Guarde a cópia preenchida somente no computador e no firmware do ESP32. [Modelo de configuração](gateway_esp32/segredos.exemplo.h)
 6. Para a base, selecione **ESP32 Dev Module**. Em **Ferramentas > Partition Scheme**, escolha **Huge APP (3MB No OTA/1MB SPIFFS)**. O Wi-Fi e o HTTPS ocupam quase todo o espaço reservado ao programa no esquema padrão (92%); com Huge APP o gateway usa cerca de 38%. O projeto não usa atualização OTA. Escolha sua porta e carregue o [sketch do ESP32](gateway_esp32/gateway_esp32.ino). Abra os monitores seriais a **115200 baud**. Para publicar, o ESP32 precisa de internet, acesso a NTP para acertar o relógio e HTTPS para o ThingSpeak.
 
 ## Calibrar o HW-390
 
-1. Comece com `ADC_SECO` e `ADC_UMIDO` no valor de fábrica do sketch (`-1`). Abra o Monitor Serial do ESP8266. Já é possível acompanhar o valor ADC no campo e no painel.
-2. Insira a haste no **substrato seco** usado no cultivo, na profundidade de trabalho. Espere a leitura estabilizar, anote algumas amostras e use a mediana para `ADC_SECO`.
-3. Umedeça o mesmo substrato por completo e deixe escorrer o excesso. Repita a medição com a mesma profundidade e use a mediana para `ADC_UMIDO`. Se os valores seco e úmido forem praticamente iguais, confira o contato da haste com o solo, AO, GND e o divisor.
-4. Preencha as duas constantes no sketch de campo e grave novamente o ESP8266. Nas leituras seguintes, os extremos passam a representar **0%** e **100%** naquele substrato. Esse índice serve para comparar a secagem entre regas. Medir teor volumétrico de água exige outra calibração.
+A umidade é um índice de 0% a 100% entre duas referências de ADC: o **substrato seco** (0%) e o **substrato úmido** (100%). No HW-390, quanto mais seco o solo, maior o ADC. Esse índice serve para comparar a secagem entre regas. Medir teor volumétrico de água exige outra calibração.
+
+### Pelo painel (recomendado, sem regravar)
+
+1. Conecte o painel ao canal e clique em **Ajustar umidade**. O quadro **Leitura atual** mostra a mediana do ADC das últimas 5 leituras dos últimos 3 minutos.
+2. Insira a haste no **substrato seco** usado no cultivo, na profundidade de trabalho. Espere a leitura estabilizar (alguns ciclos de 10 s) e clique em **Usar leitura atual** ao lado de *ADC no solo seco*.
+3. Umedeça o mesmo substrato por completo e deixe escorrer o excesso. Com a mesma profundidade, espere estabilizar e clique em **Usar leitura atual** ao lado de *ADC no solo úmido*. Se o painel avisar que a diferença é pequena, confira o contato da haste com o solo, AO, GND e o divisor.
+4. Em **Espécie da muda**, escolha a espécie para preencher a faixa ideal sugerida, ou digite mínimo e máximo (padrão 40–70%). Depois clique em **Salvar**. O painel recalcula a umidade de todo o histórico a partir do ADC (Field 2), mostra o estado **Seco**, **Ideal** ou **Encharcado** e sombreia a faixa no gráfico.
+
+| Espécie | Faixa sugerida | Motivo |
+| --- | --- | --- |
+| Imbuia (*Ocotea porosa*) | 55–85% | Ocorre em região sem estação seca e pede irrigação moderada com sombra no viveiro: substrato sempre úmido, sem encharcar |
+| Araucária (*Araucaria angustifolia*) | 50–80% | Consome bastante água em tubete, mas a plântula sofre com o substrato saturado nos primeiros meses |
+| Pinus (*P. taeda* / *P. elliottii*) | 45–80% | Conífera mais tolerante à seca, que cresce menos com o substrato encharcado |
+| Pinus em rustificação | 35–60% | Substrato mais seco nos 1–2 meses antes do plantio para endurecer a muda |
+
+As faixas são um ponto de partida. Elas vêm das metas de irrigação de viveiros de mudas em recipiente (regar quando o peso cai a 75–80% do peso logo após a rega, ou 65–70% na rustificação), convertidas para o índice do painel, e das características de cada espécie. Não há um valor medido com este sensor para essas espécies. Logo após a rega a leitura passa do máximo por algumas horas, o que é normal. Ajuste a faixa observando as mudas: murcha ou pontas secas pedem um mínimo maior, e amarelecimento ou fungos no colo pedem um máximo menor.
+
+Os ajustes ficam salvos no navegador do aparelho, mesmo depois de fechá-lo. Em outro celular ou computador, repita os valores em **Ajustar umidade**. Para voltar ao percentual calculado pelo ESP8266, use **Limpar e usar a calibração do sensor (firmware)**.
+
+### No firmware (opcional)
+
+O ESP8266 também calcula um percentual com `ADC_SECO` e `ADC_UMIDO` do sketch de campo (hoje 800 e 400) e o publica no Field 1. O painel usa esse valor apenas quando não há calibração salva no navegador. Para alterá-lo, meça como acima pelo Monitor Serial, use a mediana das amostras, preencha as duas constantes e grave novamente o ESP8266.
 
 ## Acessar o dashboard
 
-Abra o painel no computador ou celular e entre com a conta proprietária do site. [Abrir o dashboard MudaControl](https://mudacontrol-estacao-de-campo.workspace-de-7092.chatgpt.site)
+Abra o painel no computador ou celular: [braianlehmkuhl-maker.github.io/MudaControl](https://braianlehmkuhl-maker.github.io/MudaControl/)
 
-O painel começa em **Demonstração**, com leituras simuladas. Clique em **Conectar canal** e informe o **Channel ID** e a **Read API Key** para acompanhar a estação. A conexão vale para a sessão do navegador. Informe os dados novamente ao abrir em outro dispositivo. A chave de escrita e a senha do Wi-Fi pertencem exclusivamente ao firmware do gateway.
+O painel já abre conectado ao canal definido em [dashboard/dist/config.js](dashboard/dist/config.js) (hoje **3610069**), sem pedir dados. Isso exige o canal **público** no ThingSpeak; se ele estiver privado, o painel avisa e você pode informar a **Read API Key** em **Configurar canal** (vale para a sessão do navegador). Com `canal: ""` o painel abre em **Demonstração**, com leituras simuladas. A chave de escrita e a senha do Wi-Fi pertencem exclusivamente ao firmware do gateway.
+
+Tudo se atualiza sozinho: as leituras a cada 30 s, o histórico longo a cada 5 min e, ao voltar para a aba no celular, na hora. Quando uma nova versão do painel é publicada, a página aberta recarrega sozinha em até 5 min.
+
+O painel tem:
+
+- **Umidade do solo**: valor atual, estado **Seco / Ideal / Encharcado** em relação à faixa ideal, barra com a faixa marcada e a origem da calibração (painel ou sensor). A ilustração mostra a muda da espécie escolhida em **Ajustar umidade** (imbuia, araucária ou pinus) e reage ao estado do solo: murcha no seco, balança no ideal e forma poça no encharcado.
+- **Histórico de umidade**: períodos de 10 min, 30 min, 6 h, 24 h e 7 dias, com a faixa ideal sombreada. O período de 7 dias usa médias de 10 minutos calculadas pelo ThingSpeak. Linhas interrompidas indicam perda de enlace ou falta de publicação.
+- **Exportar CSV**: baixa as leituras do período selecionado (data e hora, umidade, ADC, RSSI, SNR, enlace e sequência), com `;` como separador e vírgula decimal, pronto para o Excel.
+- **Sinal LoRa**: RSSI (eixo esquerdo, dBm) e SNR (eixo direito, dB) no mesmo período, com a linha tracejada do limite de recepção do SF9 (−12,5 dB). Um SNR que se aproxima dessa linha indica que o enlace está perto do alcance máximo.
+- **Ajustar umidade**: calibração e faixa ideal (veja [Calibrar o HW-390](#calibrar-o-hw-390)).
 
 Se o ESP32 continuar publicando enquanto o rádio perder contato, o painel mostra **Gateway online** e **Enlace LoRa sem sinal**. Após 90 segundos sem publicação, mostra **Gateway sem atualização** e o estado do rádio passa a **Desconhecido**. O histórico mantém o horário das leituras anteriores.
 
-Para hospedar uma cópia em uma conta própria, o painel é estático e está pronto na pasta [dashboard/dist](dashboard/dist). No plano gratuito do Cloudflare Pages, crie um projeto de *Direct Upload*, envie essa pasta com `index.html` na raiz e abra o endereço HTTPS fornecido. Envie apenas os arquivos do painel. [Publicação por upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Limites do plano gratuito](https://developers.cloudflare.com/pages/platform/limits/)
+### Publicação no GitHub Pages
+
+O workflow [.github/workflows/pages.yml](.github/workflows/pages.yml) publica a pasta `dashboard/dist` a cada push em `main` que altere o painel (ou manualmente em **Actions → Publicar painel no GitHub Pages → Run workflow**). Na primeira vez, um administrador do repositório precisa abrir **Settings → Pages** e escolher **Source: GitHub Actions**. Depois disso, basta editar o painel e dar push: o site é atualizado em cerca de 1 minuto e as páginas abertas recarregam sozinhas.
+
+Para hospedar em outro lugar, o painel é estático e está pronto na pasta [dashboard/dist](dashboard/dist). No plano gratuito do Cloudflare Pages, crie um projeto de *Direct Upload*, envie essa pasta com `index.html` na raiz e abra o endereço HTTPS fornecido. Envie apenas os arquivos do painel. [Publicação por upload](https://developers.cloudflare.com/pages/get-started/direct-upload/) · [Limites do plano gratuito](https://developers.cloudflare.com/pages/platform/limits/)
 
 O **ThingSpeak** atende ao projeto não comercial com até quatro canais, três milhões de mensagens por ano e intervalo mínimo de 15 segundos por canal. Uma base enviando a cada 30 segundos usa cerca de 1,05 milhão de mensagens por ano. O **Adafruit IO Free** é uma alternativa com dashboards prontos, 10 feeds, retenção de 30 dias e até 30 pontos por minuto. A integração entregue usa o ThingSpeak. [Licença do ThingSpeak](https://thingspeak.mathworks.com/pages/license_faq) · [Planos do Adafruit IO](https://io.adafruit.com/api/docs/)
 
