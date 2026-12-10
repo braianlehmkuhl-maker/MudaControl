@@ -5,6 +5,10 @@
 
 // Copia identica nos dois sketches para que cada pasta abra sozinha na IDE.
 // ESP8266 e ESP32 classico usam a mesma ordem de bytes (little-endian).
+// Versao 2 acrescenta o DHT11: as duas placas precisam ser gravadas com esta versao.
+constexpr uint8_t PROTOCOLO_VERSAO = 2;
+constexpr int16_t SEM_TEMPERATURA = INT16_MIN;  // DHT11 ausente ou sem resposta
+
 struct __attribute__((packed)) Quadro {
   uint8_t assinatura[2];
   uint8_t versao;
@@ -12,8 +16,10 @@ struct __attribute__((packed)) Quadro {
   uint32_t sequencia;
   uint16_t adc;
   uint8_t umidade;           // 0..100 ou 255 quando ainda nao ha calibracao
+  int16_t temperatura;       // decimos de grau C (235 = 23,5 C) ou SEM_TEMPERATURA
+  uint8_t umidadeAr;         // umidade relativa do ar do DHT11, 0..100 ou 255
 };
-static_assert(sizeof(Quadro) == 11, "Formato do protocolo divergente");
+static_assert(sizeof(Quadro) == 14, "Formato do protocolo divergente");
 
 #if defined(ARDUINO_ARCH_ESP8266)
 constexpr char PLACA_LORA[] = "ESP8266";
@@ -40,7 +46,7 @@ inline void logEstadoRadio(const char* evento, int nss) {
 }
 
 // Configuracao de alcance. As duas placas (e o DiagnosticoLoRa.h) precisam usar os mesmos valores.
-// SF9: ~6 dB mais sensivel que SF7; um quadro de 11 bytes leva ~145 ms no ar (cabe no limite de 500 ms do TX).
+// SF9: ~6 dB mais sensivel que SF7; um quadro de 14 bytes leva ~165 ms no ar (cabe no limite de 500 ms do TX).
 // 17 dBm: maximo do PA_BOOST sem o modo de 20 dBm. Confira o limite de potencia da Anatel para 433 MHz.
 constexpr int LORA_SF = 9;
 constexpr int LORA_POTENCIA_DBM = 17;
@@ -112,9 +118,11 @@ inline bool lerQuadro(Quadro& quadro, char tipo, uint8_t flags) {
   if (flags & 0x20) erro = "RX_CRC";
   else if (tamanho != sizeof(quadro)) erro = "RX_TAMANHO";
   else if (LoRa.readBytes(reinterpret_cast<uint8_t*>(&quadro), sizeof(quadro)) != sizeof(quadro)) erro = "RX_INCOMPLETO";
-  else if (quadro.assinatura[0] != 'M' || quadro.assinatura[1] != 'C' || quadro.versao != 1) erro = "RX_PROTOCOLO";
+  else if (quadro.assinatura[0] != 'M' || quadro.assinatura[1] != 'C' || quadro.versao != PROTOCOLO_VERSAO) erro = "RX_PROTOCOLO";
   else if (quadro.tipo != tipo) erro = "RX_TIPO";
-  else if (quadro.adc > 1023 || (quadro.umidade > 100 && quadro.umidade != 255)) erro = "RX_DADOS";
+  else if (quadro.adc > 1023 || (quadro.umidade > 100 && quadro.umidade != 255) ||
+           (quadro.temperatura != SEM_TEMPERATURA && (quadro.temperatura < -400 || quadro.temperatura > 800)) ||
+           (quadro.umidadeAr > 100 && quadro.umidadeAr != 255)) erro = "RX_DADOS";
   LoRa.receive();
   if (!erro) return true;
   // Um fluxo de pacotes alheios nao deve saturar a serial.

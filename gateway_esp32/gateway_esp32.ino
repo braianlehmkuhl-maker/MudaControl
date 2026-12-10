@@ -48,13 +48,14 @@ void loop() {
     Quadro quadro;
     if (lerQuadro(quadro, 'D', flags)) {
       ultimaRecepcao = agora;
-      atualizarNuvem({agora, quadro.sequencia, quadro.adc, quadro.umidade, rssi, snr});
+      atualizarNuvem({agora, quadro.sequencia, quadro.adc, quadro.umidade, rssi, snr, quadro.temperatura, quadro.umidadeAr});
       quadro.tipo = 'A';
       delay(20);  // Tempo para o transmissor voltar ao modo de recepcao.
       const bool respondeu = transmitir(quadro, PIN_NSS);
-      Serial.printf("RX #%lu  ADC=%u  RSSI=%d dBm  SNR=%.2f dB  ACK=%s\n",
-                    (unsigned long)quadro.sequencia, quadro.adc, rssi, snr,
-                    respondeu ? "enviado" : "falhou");
+      Serial.printf("RX #%lu  ADC=%u", (unsigned long)quadro.sequencia, quadro.adc);
+      if (quadro.temperatura != SEM_TEMPERATURA) Serial.printf("  T=%.1f C  UR_ar=%u%%", quadro.temperatura / 10.0f, quadro.umidadeAr);
+      else Serial.print(F("  T=sem DHT11"));
+      Serial.printf("  RSSI=%d dBm  SNR=%.2f dB  ACK=%s\n", rssi, snr, respondeu ? "enviado" : "falhou");
     }
   }
   const bool semEnlace = agora - ultimaRecepcao >= PERDA_MS;

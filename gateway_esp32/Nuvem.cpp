@@ -59,6 +59,7 @@ static void publicar() {
     campos += "&field4=" + String(leitura.snr, 2);
     campos += "&field6=" + String(leitura.sequencia);
     if (leitura.umidade <= 100) campos += "&field1=" + String(leitura.umidade);
+    if (leitura.temperatura != INT16_MIN) campos += "&field8=" + String(leitura.temperatura / 10.0f, 1);
   }
 
   Resposta resposta;

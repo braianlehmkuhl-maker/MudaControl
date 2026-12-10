@@ -9,6 +9,8 @@ struct LeituraRadio {
   uint8_t umidade;
   int rssi;
   float snr;
+  int16_t temperatura;   // decimos de grau C; INT16_MIN quando o DHT11 nao respondeu
+  uint8_t umidadeAr;     // 0..100 ou 255
 };
 
 void iniciarNuvem();

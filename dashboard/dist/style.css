@@ -226,7 +226,7 @@ button {
 /* ---- Cartões ---- */
 .metrics {
   display: grid;
-  grid-template-columns: 1.45fr 1fr 1fr;
+  grid-template-columns: 1.35fr 1fr 1fr;
   gap: 16px;
 }
 
@@ -241,7 +241,15 @@ button {
   padding: 21px 24px;
   display: flex;
   flex-direction: column;
-  min-height: 172px;
+  min-height: 140px;
+}
+
+.metrics .feature {
+  grid-row: span 2;
+}
+
+.metrics .temp {
+  grid-column: span 2;
 }
 
 .metrics h2 {
@@ -423,7 +431,7 @@ button {
 }
 
 .feature .seedling {
-  width: 150px;
+  width: 170px;
   flex: none;
   align-self: flex-end;
   margin: -6px 0 -12px;
@@ -509,6 +517,25 @@ button {
   height: 0;
   border-top: 3px solid var(--key);
   border-radius: 2px;
+}
+
+.key.moist {
+  --key: #2f7a4f;
+}
+
+.key.temp {
+  --key: #d9822b;
+}
+
+.key.band:before {
+  height: 10px;
+  border: 1px solid #8fbd5c;
+  background: #e4f3d4;
+  border-radius: 3px;
+}
+
+.section-head .legend {
+  margin-top: 8px;
 }
 
 .key.rssi {
@@ -1165,6 +1192,13 @@ dialog p.field-message {
   .metrics {
     grid-template-columns: 1fr 1fr;
   }
+  .metrics .feature,.metrics .temp {
+    grid-column: 1/-1;
+    grid-row: auto;
+  }
+  .feature .seedling {
+    width: 140px;
+  }
   .metrics .feature {
     grid-column: 1/-1;
   }
@@ -1213,8 +1247,15 @@ dialog p.field-message {
   .reading {
     font-size: 2.6rem;
   }
+  .metrics {
+    grid-template-columns: 1fr 1fr;
+  }
   .metrics .metric {
     min-height: 134px;
+  }
+  .metrics .temp {
+    grid-column: 1/-1;
+    min-height: 0;
   }
   .metric strong {
     font-size: 1.28rem;

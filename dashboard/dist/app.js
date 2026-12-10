@@ -76,6 +76,7 @@ function decode(feed, averaged = false) {
   return {time: Date.parse(feed.created_at), moisture: numeric(feed.field1, 0, 100),
     adc: numeric(feed.field2, 0, 1023), rssi: numeric(feed.field3, -200, 10),
     snr: numeric(feed.field4, -40, 30), link: numeric(feed.field5, 0, 1),
+    temperature: numeric(feed.field8, -40, 80),
     sequence: averaged ? null : numeric(feed.field6, 0, 4294967295),
     age: averaged ? null : numeric(feed.field7, 0, 4294967295)};
 }
@@ -95,6 +96,14 @@ function moistureState(value) {
   return {label: "Ideal", tone: "good"};
 }
 const sampleTime = s => s.time - (s.age ?? 0) * 1000;
+const TEMP_COLOR = "#d9822b";
+// Referências gerais de viveiro para o ar junto às mudas.
+function temperatureState(value) {
+  if (value === null) return {label: "—", tone: ""};
+  if (value <= 4) return {label: "Risco de geada", tone: "wet"};
+  if (value >= 35) return {label: "Calor excessivo", tone: "warn"};
+  return {label: "Adequada", tone: "good"};
+}
 
 // Dados simulados: o solo seca devagar e é regado a cada 12 h; o ADC segue a escala 800 (seco) a 400 (úmido).
 function demoSample(t, averaged = false) {
@@ -105,13 +114,14 @@ function demoSample(t, averaged = false) {
     const elapsed = t - wizard.startedAt, target = wizard.step === "dry" ? 812 : 398;
     const adc = Math.round(target + 45 * Math.exp(-elapsed / 40000) * (wizard.step === "dry" ? -1 : 1) + 3 * Math.sin(t / 50000));
     return {time: t, moisture: Math.max(0, Math.min(100, Math.round((800 - adc) / 4))), adc, rssi: -84, snr: 7.5, link: 1,
-      sequence: Math.floor(t / 10000) % 100000, age: 2};
+      sequence: Math.floor(t / 10000) % 100000, age: 2, temperature: 22};
   }
   const lost = Math.floor(t / 3600000) % 37 === 0;
-  if (lost) return {time: t, moisture: null, adc: null, rssi: null, snr: null, link: 0, sequence: null, age: averaged ? null : 0};
+  const temperature = Math.round((19 + 7 * Math.sin((t / 86400000 - .375) * 2 * Math.PI) + .4 * Math.sin(t / 700000)) * 10) / 10;
+  if (lost) return {time: t, moisture: null, adc: null, rssi: null, snr: null, link: 0, sequence: null, age: averaged ? null : 0, temperature: null};
   return {time: t, moisture, adc: 800 - 4 * moisture, rssi: -84 + Math.round(4 * Math.sin(t / 900000)),
     snr: Math.round((7 + 2.5 * Math.sin(t / 1300000)) * 10) / 10, link: 1,
-    sequence: averaged ? null : Math.floor(t / 10000) % 100000, age: averaged ? null : 2};
+    sequence: averaged ? null : Math.floor(t / 10000) % 100000, age: averaged ? null : 2, temperature};
 }
 function demo() {
   const end = Math.floor(Date.now() / 30000) * 30000;
@@ -229,18 +239,19 @@ function drawCharts(now) {
   const period = currentPeriod(), data = periodSamples(), start = now - period.minutes * 60000;
   const loading = data === null;
   const list = data ?? [];
-  el("plotSubtitle").textContent = period.averaged
-    ? "Umidade relativa do solo (%) · médias de 10 min"
-    : "Umidade relativa do solo (%)";
-  const moistureCount = drawChart(el("chart"), {start, end: now, gapMs: period.gapMs, left: 34,
-    axes: [{min: 0, max: 100}], band: {axis: 0, from: adjustments.min, to: adjustments.max},
-    series: [{samples: list, value: moistureOf, color: "#2f7a4f", width: 2.8, area: true}]});
+  el("plotSubtitle").textContent = "Umidade relativa do solo (%) e temperatura do ar (°C)" + (period.averaged ? " · médias de 10 min" : "");
+  const temps = list.filter(s => s.link !== 0 && sampleTime(s) >= start).map(s => s.temperature).filter(v => v !== null);
+  const tempAxis = niceAxis(temps, 20, 5, {min: 0, max: 40});
+  const moistureCount = drawChart(el("chart"), {start, end: now, gapMs: period.gapMs, left: 34, right: 34,
+    axes: [{min: 0, max: 100}, {...tempAxis, color: TEMP_COLOR}], band: {axis: 0, from: adjustments.min, to: adjustments.max},
+    series: [{samples: list, value: moistureOf, color: "#2f7a4f", width: 2.8, area: true},
+             {samples: list, value: s => s.temperature, color: TEMP_COLOR, axis: 1, width: 2}]});
   el("plotEmpty").hidden = moistureCount > 0;
   el("plotEmpty").textContent = loading ? "Carregando histórico…"
     : list.some(s => s.adc !== null) && !panelCalibrated() && !list.some(s => s.moisture !== null)
       ? "Há leituras de ADC, mas nenhuma calibração. Use “Ajustar umidade”."
       : "Sem leituras de umidade neste intervalo.";
-  el("chart").setAttribute("aria-label", `Umidade do solo nos últimos ${period.label}, ${moistureCount} leituras.`);
+  el("chart").setAttribute("aria-label", `Umidade do solo e temperatura do ar nos últimos ${period.label}, ${moistureCount} pontos.`);
 
   const inWindow = list.filter(s => s.link !== 0 && sampleTime(s) >= start);
   const rssiAxis = niceAxis(inWindow.map(s => s.rssi).filter(v => v !== null), 40, 5, {min: -120, max: -40});
@@ -369,6 +380,12 @@ function render() {
   else if (adcDetails.length) adcDetails.push(missingFields.includes(1) && !panelCalibrated() ? "Field 1 desabilitado" : "Aguardando calibração");
   el("adc").textContent = adcDetails.join(" · ") || "Aguardando leitura atual";
 
+  const temperature = fresh ? latest.temperature : null;
+  el("temperature").textContent = temperature === null ? "—" : fmt(temperature, " °C");
+  el("temperature").dataset.tone = temperatureState(temperature).tone;
+  el("tempInfo").textContent = temperature !== null ? `${temperatureState(temperature).label} · DHT11 junto às mudas`
+    : fresh && missingFields.includes(8) ? "Field 8 desabilitado no canal"
+    : fresh ? "Sem leitura do DHT11" : "DHT11 junto às mudas";
   status("gateway", !latest ? "Aguardando" : recent ? "Online" : "Sem atualização", recent ? "good" : latest ? "warn" : "");
   el("published").textContent = latest ? "Publicação em " + fullTime.format(latest.time) : "Aguardando publicação";
   status("linkState", recent && linkKnown ? (latest.link ? "Conectado" : "Sem sinal") : "Desconhecido", recent && linkKnown ? (latest.link ? "good" : "warn") : "");
@@ -379,7 +396,7 @@ function render() {
   el("rows").replaceChildren();
   for (const s of samples.slice(-6).reverse()) {
     const row = document.createElement("tr");
-    for (const value of [fullTime.format(s.time), fmt(moistureOf(s), "%"), fmt(s.adc), fmt(s.rssi, " dBm"), fmt(s.snr, " dB"), fmt(s.sequence)]) row.insertCell().textContent = value;
+    for (const value of [fullTime.format(s.time), fmt(moistureOf(s), "%"), fmt(s.temperature, " °C"), fmt(s.adc), fmt(s.rssi, " dBm"), fmt(s.snr, " dB"), fmt(s.sequence)]) row.insertCell().textContent = value;
     const tag = document.createElement("span");
     tag.className = "state";
     tag.dataset.tone = s.link === 1 ? "good" : s.link === 0 ? "warn" : "";
@@ -389,7 +406,7 @@ function render() {
   }
   if (!samples.length) {
     const row = el("rows").insertRow(), cell = row.insertCell();
-    cell.colSpan = 7;
+    cell.colSpan = 8;
     cell.textContent = "Aguardando transmissões do gateway.";
   }
   el("exportCsv").disabled = !(periodSamples() ?? []).length;
@@ -427,7 +444,7 @@ async function refresh() {
     const data = await getFeeds(feedsUrl({results: 100}), controller, 12000);
     if (request !== controller) return;
     samples = parseFeeds(data.feeds, false);
-    missingFields = data.channel ? [1,2,3,4,5,6,7].filter(n => !Object.hasOwn(data.channel, "field" + n)) : [];
+    missingFields = data.channel ? [1,2,3,4,5,6,7,8].filter(n => !Object.hasOwn(data.channel, "field" + n)) : [];
     message = samples.length ? "" : "Canal conectado. Aguardando a primeira publicação do ESP32.";
     if (missingFields.length) {
       message = `O canal não informa os campos ${missingFields.join(", ")}. Habilite-os em Channel Settings no ThingSpeak e salve para receber a telemetria completa nas próximas publicações.`;
@@ -815,11 +832,11 @@ el("openWizard").onclick = () => {
 const csvNumber = n => n == null ? "" : String(n).replace(".", ",");
 el("exportCsv").onclick = () => {
   const period = currentPeriod(), start = Date.now() - period.minutes * 60000;
-  const list = (periodSamples() ?? []).filter(s => sampleTime(s) >= start && (s.adc !== null || s.moisture !== null || s.link !== null));
+  const list = (periodSamples() ?? []).filter(s => sampleTime(s) >= start && (s.adc !== null || s.moisture !== null || s.temperature !== null || s.link !== null));
   if (!list.length) return;
-  const lines = ["data_hora;umidade_%;adc;rssi_dbm;snr_db;enlace;sequencia"];
+  const lines = ["data_hora;umidade_%;temperatura_c;adc;rssi_dbm;snr_db;enlace;sequencia"];
   for (const s of list) {
-    lines.push([csvTime.format(sampleTime(s)).replace(",", ""), csvNumber(moistureOf(s)), csvNumber(s.adc), csvNumber(s.rssi),
+    lines.push([csvTime.format(sampleTime(s)).replace(",", ""), csvNumber(moistureOf(s)), csvNumber(s.temperature), csvNumber(s.adc), csvNumber(s.rssi),
       csvNumber(s.snr), csvNumber(s.link), csvNumber(s.sequence)].join(";"));
   }
   const now = new Date(), pad = n => String(n).padStart(2, "0");

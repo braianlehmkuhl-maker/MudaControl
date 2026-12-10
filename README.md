@@ -26,13 +26,24 @@ Monte com as placas desligadas. Cada rádio deve compartilhar o GND com seu pró
 | LED externo do ESP8266 | D0 / GPIO16 → resistor de 330 Ω → ânodo do LED. Cátodo → GND do ESP8266 |
 | LED externo do ESP32 | GPIO25 → resistor de 330 Ω → ânodo do LED. Cátodo → GND do ESP32 |
 
+### Sensor de temperatura DHT11 (ESP8266 de campo)
+
+| DHT11 | ESP8266 de campo |
+| --- | --- |
+| VCC / + | 3V3 |
+| DATA / OUT / S | **D4 · GPIO2** |
+| GND / − | GND |
+| Resistor de 10 kΩ | Entre DATA e 3V3 (pull-up). Módulos de 3 pinos em placa já trazem esse resistor |
+
+No DHT11 "solto", de 4 pinos e com a grade virada para você, os pinos são, da esquerda para a direita: **1 VCC**, **2 DATA**, **3 sem ligação** e **4 GND**. Alimente com **3,3 V**: com 5 V o pull-up levaria 5 V ao GPIO2, acima do limite do ESP8266. O GPIO2 também é o pino do LED azul do módulo ESP-12, que pode piscar rapidamente a cada leitura, e precisa estar em nível alto no boot, o que o pull-up já garante. Instale o sensor à sombra, junto às mudas e longe do sol direto e da rega, para medir a temperatura do ar e não a do sol.
+
 **Confira a tensão permitida em A0 antes de ligar AO.** O ADC do ESP8266 puro aceita até **1,0 V**. Algumas placas incluem um divisor próprio. Por exemplo, na LOLIN D1 mini v3.1, o fabricante especifica **3,2 V** na entrada A0. Confira o esquema da sua revisão de placa e a tensão máxima de saída do sensor alimentado a 3,3 V. Faça a ligação direta somente quando a faixa do sensor couber na da placa. [ADC do ESP8266](https://arduino-esp8266.readthedocs.io/en/stable/reference.html#analog-input) · [Pinagem da D1 mini](https://docs.wemos.cc/en/latest/d1/d1_mini_3.1.0.html)
 
 Se A0 aceitar até 1,0 V, ou se você ainda não identificou a revisão, use **AO → 27 kΩ → A0** e **A0 → 10 kΩ → GND**. Com 3,3 V em AO, esse divisor entrega cerca de 0,89 V a uma entrada de alta impedância. Meça o ponto médio em relação ao GND antes de conectá-lo. Faça a calibração com a ligação definitiva, pois o divisor altera a escala do ADC. Mantenha o conector e a eletrônica do HW-390 acima do solo e fora da água.
 
 ## Preparar o canal
 
-1. Entre no ThingSpeak com sua conta MathWorks e abra **Channels → My Channels → New Channel**. Dê um nome ao canal, habilite os sete campos na ordem da tabela e clique em **Save Channel**. [Criar um canal](https://www.mathworks.com/help/thingspeak/collect-data-in-a-new-channel.html)
+1. Entre no ThingSpeak com sua conta MathWorks e abra **Channels → My Channels → New Channel**. Dê um nome ao canal, habilite os oito campos na ordem da tabela e clique em **Save Channel**. [Criar um canal](https://www.mathworks.com/help/thingspeak/collect-data-in-a-new-channel.html)
 2. Em **Sharing**, selecione **Share channel view with everyone** (canal público). Assim o painel lê o canal sem nenhuma chave no site; qualquer pessoa com o Channel ID vê as leituras, mas só quem tem a **Write API Key** publica. Anote o **Channel ID** e, na aba **API Keys**, separe a **Write API Key** para o ESP32. [Permissões de leitura e de escrita](https://www.mathworks.com/help/thingspeak/channel-control.html)
 
 | Campo | Nome sugerido | O que representa |
@@ -44,6 +55,9 @@ Se A0 aceitar até 1,0 V, ou se você ainda não identificou a revisão, use **A
 | Field 5 | Enlace LoRa | 1 quando o ESP32 recebeu um pacote válido recentemente, 0 após perda de contato ou enquanto aguarda o primeiro pacote |
 | Field 6 | Sequência | Número de sequência transmitido pelo nó de campo |
 | Field 7 | Idade da leitura (s) | Tempo entre a recepção LoRa e a preparação do registro pelo gateway, quando disponível |
+| Field 8 | Temperatura do ar (°C) | Leitura do DHT11 no nó de campo, com uma casa decimal. Fica vazia quando o sensor não responde |
+
+Em um canal que já existe, abra **Channel Settings**, marque **Field 8**, dê o nome *Temperatura do ar (°C)* e clique em **Save Channel**. Sem isso, o ThingSpeak descarta a temperatura e o painel avisa que o Field 8 está desabilitado. A umidade do ar medida pelo DHT11 aparece nos monitores seriais das duas placas, mas não é publicada, porque o canal gratuito tem só oito campos.
 
 ## Gravar as placas
 
@@ -56,8 +70,8 @@ O PDF de bancada acompanha o teste manual de PING/PONG. Para monitorar o solo, g
    https://espressif.github.io/arduino-esp32/package_esp32_index.json
    ```
 
-2. No **Gerenciador de Bibliotecas**, instale **LoRa** por *Sandeep Mistry*, versão 0.8.0. [Biblioteca LoRa](https://github.com/sandeepmistry/arduino-LoRa)
-3. Em cada sketch, confira `FREQUENCIA_HZ`. O projeto usa **433 MHz**, **SF9** e **17 dBm**, configurados para alcance em `LORA_SF` e `LORA_POTENCIA_DBM` no `RadioCampo.h`. As duas placas e o `DiagnosticoLoRa.h` precisam usar os mesmos valores. Use rádios e antenas da mesma banda nas duas pontas e selecione uma frequência e uma potência permitidas para o local de operação (confira os limites da Anatel). Com 17 dBm, o módulo consome até ~120 mA durante a transmissão: um capacitor de 100 µF entre VCC e GND do módulo evita quedas de tensão.
+2. No **Gerenciador de Bibliotecas**, instale **LoRa** por *Sandeep Mistry*, versão 0.8.0, e **DHT sensor library** por *Adafruit* (1.4.x), aceitando a instalação da dependência **Adafruit Unified Sensor**. [Biblioteca LoRa](https://github.com/sandeepmistry/arduino-LoRa) · [Biblioteca DHT](https://github.com/adafruit/DHT-sensor-library)
+3. Em cada sketch, confira `FREQUENCIA_HZ`. O projeto usa **433 MHz**, **SF9** e **17 dBm**, configurados para alcance em `LORA_SF` e `LORA_POTENCIA_DBM` no `RadioCampo.h`. As duas placas e o `DiagnosticoLoRa.h` precisam usar os mesmos valores. O quadro LoRa está na **versão 2** do protocolo (14 bytes, com temperatura e umidade do ar): grave as duas placas com o código atual, pois uma placa na versão antiga descarta os pacotes da outra com `RX_PROTOCOLO`. Use rádios e antenas da mesma banda nas duas pontas e selecione uma frequência e uma potência permitidas para o local de operação (confira os limites da Anatel). Com 17 dBm, o módulo consome até ~120 mA durante a transmissão: um capacitor de 100 µF entre VCC e GND do módulo evita quedas de tensão.
 4. Para o campo, selecione **NodeMCU 1.0 (ESP-12E Module)** ou a sua **LOLIN(WEMOS) D1 mini**, escolha a porta USB correspondente e carregue o [sketch do ESP8266](teste_lora_esp8266/teste_lora_esp8266.ino). Os envios começam automaticamente.
 5. Na pasta do gateway, copie `segredos.exemplo.h` para `segredos.h` se este último ainda não existir. Preencha `WIFI_SSID`, `WIFI_SENHA` e `THINGSPEAK_WRITE_KEY` em `segredos.h` e salve antes de compilar e carregar. Para testar apenas o rádio, use uma cópia com os valores vazios. Guarde a cópia preenchida somente no computador e no firmware do ESP32. [Modelo de configuração](gateway_esp32/segredos.exemplo.h)
 6. Para a base, selecione **ESP32 Dev Module**. Em **Ferramentas > Partition Scheme**, escolha **Huge APP (3MB No OTA/1MB SPIFFS)**. O Wi-Fi e o HTTPS ocupam quase todo o espaço reservado ao programa no esquema padrão (92%); com Huge APP o gateway usa cerca de 38%. O projeto não usa atualização OTA. Escolha sua porta e carregue o [sketch do ESP32](gateway_esp32/gateway_esp32.ino). Abra os monitores seriais a **115200 baud**. Para publicar, o ESP32 precisa de internet, acesso a NTP para acertar o relógio e HTTPS para o ThingSpeak.
@@ -104,6 +118,7 @@ Tudo se atualiza sozinho: as leituras a cada 30 s, o histórico longo a cada 5 m
 
 O painel tem:
 
+- **Temperatura do ar**: leitura do DHT11 (Field 8), com o estado **Adequada**, **Risco de geada** (até 4 °C) ou **Calor excessivo** (35 °C ou mais). A temperatura também aparece no gráfico de histórico (eixo da direita), na tabela e no CSV.
 - **Umidade do solo**: valor atual, estado **Seco / Ideal / Encharcado** em relação à faixa ideal, barra com a faixa marcada e a origem da calibração (painel ou sensor). A ilustração mostra a muda da espécie escolhida em **Ajustar umidade** (imbuia, araucária ou pinus) e reage ao estado do solo: murcha no seco, balança no ideal e forma poça no encharcado.
 - **Histórico de umidade**: períodos de 10 min, 30 min, 6 h, 24 h e 7 dias, com a faixa ideal sombreada. O período de 7 dias usa médias de 10 minutos calculadas pelo ThingSpeak. Linhas interrompidas indicam perda de enlace ou falta de publicação.
 - **Exportar CSV**: baixa as leituras do período selecionado (data e hora, umidade, ADC, RSSI, SNR, enlace e sequência), com `;` como separador e vírgula decimal, pronto para o Excel.

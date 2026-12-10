@@ -17,6 +17,7 @@
     <symbol id="radio" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1.5"/><path d="M8 8a6 6 0 0 0 0 8m8-8a6 6 0 0 1 0 8M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14"/></symbol>
     <symbol id="cloud" viewBox="0 0 24 24"><path d="M6 18a4.5 4.5 0 1 1 .5-9 6 6 0 0 1 11.3-.8A5 5 0 0 1 18 18Z"/></symbol>
     <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-6 3-1 1a3.5 3.5 0 0 0 5 5l3-3a3.5 3.5 0 0 0 0-5M9 13a3.5 3.5 0 0 1 0-5l3-3a3.5 3.5 0 0 1 5 5l-1 1"/></symbol>
+    <symbol id="thermo" viewBox="0 0 24 24"><path d="M10 13.5V5a2 2 0 0 1 4 0v8.5a4 4 0 1 1-4 0Z"/><path d="M12 9v7"/></symbol>
     <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
     <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
     <symbol id="gauge" viewBox="0 0 24 24"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.4"/></symbol>
@@ -45,13 +46,16 @@
         </div>
         <div id="seedling" class="seedling" role="img" aria-label="Ilustração da muda"></div>
       </article>
+      <article class="card metric temp"><h2><svg><use href="#thermo"/></svg>Temperatura do ar</h2>
+        <strong id="temperature">—</strong><p id="tempInfo">DHT11 junto às mudas</p></article>
       <article class="card metric"><h2><svg><use href="#radio"/></svg>Enlace LoRa</h2>
         <strong id="linkState">—</strong><p id="signal">ESP8266 ⇄ ESP32</p></article>
       <article class="card metric"><h2><svg><use href="#cloud"/></svg>Gateway ESP32</h2>
         <strong id="gateway">—</strong><p id="published">Aguardando publicação</p></article>
     </section>
     <section class="card plot-card">
-      <div class="section-head"><div><h2>Histórico de umidade</h2><p id="plotSubtitle">Umidade relativa do solo (%)</p></div>
+      <div class="section-head"><div><h2>Histórico de umidade e temperatura</h2><p id="plotSubtitle">Umidade relativa do solo (%) e temperatura do ar (°C)</p>
+          <div class="legend" aria-hidden="true"><span class="key moist">Umidade do solo (%)</span><span class="key temp">Temperatura (°C)</span><span class="key band">Faixa ideal</span></div></div>
         <div class="controls">
           <div role="group" aria-label="Intervalo dos gráficos" class="periods">
             <button type="button" data-period="10m" aria-pressed="false">10 min</button>
@@ -100,7 +104,7 @@
       </div>
     </section>
     <section class="card records"><div class="section-head"><h2>Últimas transmissões</h2><span class="section-meta"><svg><use href="#timer"/></svg>Horário local</span></div>
-      <div class="scroll"><table><thead><tr><th>Publicação</th><th>Umidade</th><th>ADC</th><th>RSSI</th><th>SNR</th><th>Sequência</th><th>Enlace</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="scroll"><table><thead><tr><th>Publicação</th><th>Umidade</th><th>Temp.</th><th>ADC</th><th>RSSI</th><th>SNR</th><th>Sequência</th><th>Enlace</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
   </main>
   <footer class="wrap"><span><svg><use href="#leaf"/></svg>MudaControl</span><span>ESP8266 · LoRa 433 MHz · ESP32 · ThingSpeak</span></footer>
