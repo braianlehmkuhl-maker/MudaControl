@@ -19,6 +19,8 @@
     <symbol id="link" viewBox="0 0 24 24"><path d="m10 14 4-4m-6 3-1 1a3.5 3.5 0 0 0 5 5l3-3a3.5 3.5 0 0 0 0-5M9 13a3.5 3.5 0 0 1 0-5l3-3a3.5 3.5 0 0 1 5 5l-1 1"/></symbol>
     <symbol id="timer" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M12 7v5l3.5 2"/></symbol>
     <symbol id="sliders" viewBox="0 0 24 24"><path d="M4 7h10m4 0h2M4 17h4m4 0h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="gauge" viewBox="0 0 24 24"><path d="M4.5 17a8.5 8.5 0 1 1 15 0"/><path d="m12 13 4-5"/><circle cx="12" cy="13" r="1.4"/></symbol>
+    <symbol id="check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
     <symbol id="download" viewBox="0 0 24 24"><path d="M12 4v11m-4.5-4.5L12 15l4.5-4.5M5 19.5h14"/></symbol>
   </svg>
   <header><div class="wrap bar">
@@ -69,6 +71,34 @@
       </div>
       <div class="plot"><svg id="signalChart" class="chart" role="img" aria-label="Histórico do sinal LoRa"></svg><p id="signalEmpty" class="plot-empty" hidden></p></div>
     </section>
+    <section class="card calib" id="calibracao" aria-labelledby="calibTitle">
+      <div class="section-head"><div><h2 id="calibTitle">Calibração do sensor</h2><p id="calibSubtitle">Assistente para medir as referências de solo seco (0%) e úmido (100%) do HW-390.</p></div>
+        <button id="calibStart" class="primary" type="button"><svg><use href="#gauge"/></svg><span>Iniciar calibração</span></button></div>
+      <div id="calibSummary" class="calib-summary"></div>
+      <div id="calibWizard" class="calib-wizard" hidden>
+        <ol class="stepper" aria-label="Etapas da calibração">
+          <li data-step="dry"><span>1</span>Solo seco</li>
+          <li data-step="wet"><span>2</span>Solo úmido</li>
+          <li data-step="review"><span>3</span>Conferir e salvar</li>
+        </ol>
+        <div class="calib-body">
+          <div class="calib-text"><h3 id="calibStepTitle"></h3><ol id="calibInstructions" class="instructions"></ol></div>
+          <div class="calib-live" id="calibLive">
+            <div class="live-head"><span>ADC ao vivo</span><strong id="calibAdc">—</strong></div>
+            <svg id="calibSpark" class="spark" aria-hidden="true"></svg>
+            <div class="stability"><div class="stab-bar"><i id="calibStabBar"></i></div><p id="calibStabText" role="status" aria-live="polite"></p></div>
+          </div>
+          <div class="calib-review" id="calibReview" hidden></div>
+        </div>
+        <div class="calib-actions">
+          <button type="button" id="calibCancel">Cancelar</button>
+          <span class="spacer"></span>
+          <button type="button" id="calibForce" class="link-button">Capturar sem esperar</button>
+          <button type="button" id="calibBack">Voltar</button>
+          <button type="button" id="calibNext" class="primary"><svg><use href="#check"/></svg><span>Capturar</span></button>
+        </div>
+      </div>
+    </section>
     <section class="card records"><div class="section-head"><h2>Últimas transmissões</h2><span class="section-meta"><svg><use href="#timer"/></svg>Horário local</span></div>
       <div class="scroll"><table><thead><tr><th>Publicação</th><th>Umidade</th><th>ADC</th><th>RSSI</th><th>SNR</th><th>Sequência</th><th>Enlace</th></tr></thead><tbody id="rows"></tbody></table></div>
     </section>
@@ -94,7 +124,8 @@
         <div><label for="wet">ADC no solo úmido <span>(100%)</span></label>
           <div class="with-button"><input id="wet" type="number" inputmode="numeric" min="0" max="1023" step="1" placeholder="Ex.: 400"><button type="button" data-capture="wet">Usar leitura atual</button></div></div>
       </div>
-      <button type="button" id="useFirmware" class="link-button">Limpar e usar a calibração do sensor (firmware)</button>
+      <div class="fieldset-links"><button type="button" id="openWizard" class="link-button">Abrir o assistente de calibração</button>
+      <button type="button" id="useFirmware" class="link-button">Limpar e usar a calibração do sensor (firmware)</button></div>
     </fieldset>
     <fieldset>
       <legend>Faixa ideal</legend>

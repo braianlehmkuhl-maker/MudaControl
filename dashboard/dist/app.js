@@ -99,7 +99,14 @@ const sampleTime = s => s.time - (s.age ?? 0) * 1000;
 // Dados simulados: o solo seca devagar e é regado a cada 12 h; o ADC segue a escala 800 (seco) a 400 (úmido).
 function demoSample(t, averaged = false) {
   const phase = (t % 43200000) / 43200000;
-  const moisture = Math.round(Math.max(0, Math.min(100, 80 - 47 * phase + 1.5 * Math.sin(t / 420000))));
+  let moisture = Math.round(Math.max(0, Math.min(100, 80 - 47 * phase + 1.5 * Math.sin(t / 420000))));
+  // Na demonstração, o assistente de calibração simula a haste no seco e depois no úmido.
+  if (!averaged && typeof wizard !== "undefined" && wizard && wizard.step !== "review" && t >= wizard.startedAt) {
+    const elapsed = t - wizard.startedAt, target = wizard.step === "dry" ? 812 : 398;
+    const adc = Math.round(target + 45 * Math.exp(-elapsed / 40000) * (wizard.step === "dry" ? -1 : 1) + 3 * Math.sin(t / 50000));
+    return {time: t, moisture: Math.max(0, Math.min(100, Math.round((800 - adc) / 4))), adc, rssi: -84, snr: 7.5, link: 1,
+      sequence: Math.floor(t / 10000) % 100000, age: 2};
+  }
   const lost = Math.floor(t / 3600000) % 37 === 0;
   if (lost) return {time: t, moisture: null, adc: null, rssi: null, snr: null, link: 0, sequence: null, age: averaged ? null : 0};
   return {time: t, moisture, adc: 800 - 4 * moisture, rssi: -84 + Math.round(4 * Math.sin(t / 900000)),
@@ -388,6 +395,7 @@ function render() {
   el("exportCsv").disabled = !(periodSamples() ?? []).length;
   drawCharts(now);
   if (el("adjustDialog").open) updateAdjustDialog();
+  renderCalibration();
 }
 
 function feedsUrl(params) {
@@ -581,12 +589,226 @@ el("adjustForm").onsubmit = e => {
   e.preventDefault();
   const form = readAdjustForm();
   if (form.errors.length) return;
-  adjustments = sanitizeAdjustments(form.value);
+  el("adjustDialog").close();
+  saveAdjustments(form.value);
+};
+
+// ---- Assistente de calibração ----
+// Uma etapa só captura quando as 4 últimas leituras novas (sequências distintas) variam no máximo 12 pontos de ADC.
+const CALIB_STABLE_COUNT = 4, CALIB_STABLE_RANGE = 12, CALIB_HISTORY_MAX = 8;
+const calibStoreName = "mudacontrol.calibracoes.v1";
+let calibHistory = [];
+try {
+  const saved = JSON.parse(localStorage.getItem(calibStoreName));
+  if (Array.isArray(saved)) {
+    calibHistory = saved.filter(c => c && Number.isFinite(c.at) && integer(c.dry, 0, 1023) !== null &&
+      integer(c.wet, 0, 1023) !== null && c.dry !== c.wet).slice(-CALIB_HISTORY_MAX);
+  }
+} catch { /* Sem histórico salvo. */ }
+
+const CALIB_STEPS = {
+  dry: {title: "1. Substrato seco (0%)", button: "Capturar seco", items: [
+    "Use o mesmo substrato das mudas, bem seco (deixe secar ao ar ou separe uma porção seca).",
+    "Insira a haste na profundidade de trabalho, até a linha de limite, sem molhar a eletrônica.",
+    "Não toque na haste e aguarde: o painel recebe uma leitura a cada 30 s.",
+    "Quando a leitura estabilizar, clique em Capturar seco."]},
+  wet: {title: "2. Substrato úmido (100%)", button: "Capturar úmido", items: [
+    "Molhe o mesmo substrato até escorrer água pelo fundo do recipiente.",
+    "Espere 10 a 15 minutos para o excesso drenar: é a umidade máxima que a muda terá após a rega.",
+    "Recoloque a haste na mesma profundidade usada no seco.",
+    "Quando a leitura estabilizar, clique em Capturar úmido."]},
+  review: {title: "3. Conferir e salvar", button: "Salvar calibração", items: []}
+};
+let wizard = null;
+
+function median(values) {
+  const sorted = [...values].sort((a, b) => a - b), mid = sorted.length >> 1;
+  return sorted.length % 2 ? sorted[mid] : Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+// Leituras válidas desde o início da etapa, uma por sequência (o gateway republica a mesma leitura).
+function stepReadings() {
+  const seen = new Set(), list = [];
+  for (const s of samples) {
+    if (s.adc === null || s.link === 0 || sampleTime(s) < wizard.startedAt) continue;
+    const key = s.sequence ?? s.time;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(s);
+  }
+  return list;
+}
+function stability() {
+  const last = stepReadings().slice(-CALIB_STABLE_COUNT).map(s => s.adc);
+  if (last.length < CALIB_STABLE_COUNT) {
+    const missing = CALIB_STABLE_COUNT - last.length;
+    return {stable: false, count: last.length, progress: last.length / CALIB_STABLE_COUNT,
+      text: `Aguardando leituras novas: ${last.length} de ${CALIB_STABLE_COUNT} (cerca de ${missing * 30} s).`};
+  }
+  const range = Math.max(...last) - Math.min(...last);
+  if (range > CALIB_STABLE_RANGE) {
+    return {stable: false, count: last.length, progress: .75, range,
+      text: `A leitura ainda está variando (${range} pontos nas últimas ${CALIB_STABLE_COUNT}). Aguarde sem mexer na haste.`};
+  }
+  return {stable: true, count: last.length, progress: 1, range, value: median(last),
+    text: `Estável: variação de ${range} ponto${range === 1 ? "" : "s"} nas últimas ${CALIB_STABLE_COUNT} leituras.`};
+}
+function drawSpark(svg) {
+  const width = Math.max(200, Math.round(svg.getBoundingClientRect().width)), height = 70;
+  svg.replaceChildren();
+  svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+  const end = Date.now(), start = end - 15 * 60000;
+  const list = samples.filter(s => s.adc !== null && s.link !== 0 && sampleTime(s) >= start);
+  if (list.length < 2) return;
+  const values = list.map(s => s.adc);
+  let lo = Math.min(...values), hi = Math.max(...values);
+  if (hi - lo < 30) { const mid = (hi + lo) / 2; lo = mid - 15; hi = mid + 15; }
+  const x = t => 4 + (width - 8) * (t - start) / (end - start);
+  const y = v => height - 6 - (height - 12) * (v - lo) / (hi - lo);
+  const startX = x(Math.max(start, wizard.startedAt));
+  svg.append(svgNode("rect", {x: startX, y: 0, width: Math.max(0, width - startX), height, fill: "#eaf3e5", rx: 6}));
+  const points = list.map(s => `${r1(x(sampleTime(s)))},${r1(y(s.adc))}`).join(" ");
+  svg.append(svgNode("polyline", {points, fill: "none", stroke: "#2f7a4f", "stroke-width": 2, "stroke-linejoin": "round"}));
+  const last = list.at(-1);
+  svg.append(svgNode("circle", {cx: r1(x(sampleTime(last))), cy: r1(y(last.adc)), r: 3.5, fill: "#2f7a4f"}));
+}
+function calibrationWarnings(dry, wet) {
+  const warnings = [], diff = Math.abs(dry - wet);
+  if (diff < 30) warnings.push(`Diferença pequena entre seco e úmido (${diff}). Confira o contato da haste com o solo e os fios AO, GND e o divisor.`);
+  if (wet > dry) warnings.push("O úmido ficou maior que o seco. No HW-390 o ADC normalmente cai com a água: confira se as etapas não foram invertidas.");
+  const previous = calibHistory.at(-1);
+  if (previous && (Math.abs(previous.dry - dry) > 60 || Math.abs(previous.wet - wet) > 60)) {
+    warnings.push(`Valores bem diferentes da calibração anterior (seco ${previous.dry}, úmido ${previous.wet}). Pode ser outro substrato, outra profundidade ou desgaste do sensor.`);
+  }
+  return warnings;
+}
+function percentWith(adc, dry, wet) {
+  return Math.round(Math.min(100, Math.max(0, (adc - dry) * 100 / (wet - dry))));
+}
+function tile(label, value, note = "") {
+  return `<div class="tile"><span>${label}</span><strong>${value}</strong>${note ? `<small>${note}</small>` : ""}</div>`;
+}
+
+function renderCalibration() {
+  const active = Boolean(wizard);
+  el("calibWizard").hidden = !active;
+  el("calibSummary").hidden = active;
+  el("calibStart").hidden = active;
+  if (!active) {
+    const last = calibHistory.at(-1);
+    const source = panelCalibrated() ? "Calibração do painel" : "Calibração do sensor (firmware)";
+    let html = `<div class="tiles">` +
+      tile("Em uso", source, panelCalibrated() ? "recalcula todo o histórico pelo ADC" : "percentual calculado pelo ESP8266") +
+      tile("Seco (0%)", panelCalibrated() ? `ADC ${adjustments.dry}` : "—") +
+      tile("Úmido (100%)", panelCalibrated() ? `ADC ${adjustments.wet}` : "—") +
+      tile("Última calibração", last ? fullTime.format(last.at) : "Nunca feita") + `</div>`;
+    if (calibHistory.length) {
+      html += `<details class="calib-history"><summary>Histórico de calibrações (${calibHistory.length})</summary><ul>` +
+        [...calibHistory].reverse().map((c, i) => {
+          const index = calibHistory.length - 1 - i;
+          const current = adjustments.dry === c.dry && adjustments.wet === c.wet;
+          return `<li><span>${fullTime.format(c.at)}</span><span>seco ${c.dry} · úmido ${c.wet}</span>` +
+            (current ? `<em>em uso</em>` : `<button type="button" class="ghost" data-restore="${index}">Usar</button>`) + `</li>`;
+        }).join("") + `</ul></details>`;
+    }
+    el("calibSummary").innerHTML = html;
+    for (const button of el("calibSummary").querySelectorAll("[data-restore]")) button.onclick = () => {
+      const c = calibHistory[Number(button.dataset.restore)];
+      if (c) saveAdjustments({...adjustments, dry: c.dry, wet: c.wet});
+    };
+    return;
+  }
+  const step = CALIB_STEPS[wizard.step], order = ["dry", "wet", "review"], index = order.indexOf(wizard.step);
+  for (const li of el("calibWizard").querySelectorAll(".stepper li")) {
+    const i = order.indexOf(li.dataset.step);
+    li.dataset.state = i < index ? "done" : i === index ? "current" : "";
+    if (i === index) li.setAttribute("aria-current", "step"); else li.removeAttribute("aria-current");
+  }
+  el("calibStepTitle").textContent = step.title;
+  el("calibInstructions").replaceChildren(...step.items.map(text => {
+    const li = document.createElement("li");
+    li.textContent = text;
+    return li;
+  }));
+  el("calibInstructions").hidden = !step.items.length;
+  el("calibNext").querySelector("span").textContent = step.button;
+  el("calibBack").hidden = wizard.step === "dry";
+  const reviewing = wizard.step === "review";
+  el("calibLive").hidden = reviewing;
+  el("calibReview").hidden = !reviewing;
+  if (reviewing) {
+    const {dry, wet} = wizard, current = currentAdc();
+    const warnings = calibrationWarnings(dry, wet);
+    el("calibReview").innerHTML = `<div class="tiles">` +
+      tile("Seco (0%)", `ADC ${dry}`) + tile("Úmido (100%)", `ADC ${wet}`) +
+      tile("Sensibilidade", `${numberFormat.format(Math.abs(dry - wet) / 100)} ADC`, "por ponto percentual") +
+      tile("Leitura atual", current ? `${percentWith(current.value, dry, wet)}%` : "—", current ? `ADC ${current.value}` : "sem leitura recente") + `</div>` +
+      (warnings.length ? `<ul class="calib-warnings">${warnings.map(w => `<li>${w}</li>`).join("")}</ul>`
+        : `<p class="calib-ok">Valores coerentes. Ao salvar, o painel recalcula todo o histórico com esta calibração.</p>`);
+    el("calibNext").disabled = dry === wet;
+    el("calibForce").hidden = true;
+    el("calibSubtitle").textContent = "Confira os valores medidos e salve.";
+    return;
+  }
+  const stab = stability(), readings = stepReadings();
+  const latest = samples.filter(s => s.adc !== null && s.link !== 0).at(-1);
+  el("calibAdc").textContent = latest ? latest.adc : "—";
+  el("calibStabBar").style.width = Math.round(stab.progress * 100) + "%";
+  el("calibStabBar").dataset.tone = stab.stable ? "good" : stab.range !== undefined ? "warn" : "";
+  el("calibStabText").textContent = stab.text;
+  el("calibNext").disabled = !stab.stable;
+  el("calibForce").hidden = stab.stable || readings.length < 2;
+  el("calibSubtitle").textContent = wizard.step === "dry" ? "Etapa 1 de 3 · referência de solo seco." : "Etapa 2 de 3 · referência de solo úmido.";
+  drawSpark(el("calibSpark"));
+}
+
+function saveAdjustments(next) {
+  adjustments = sanitizeAdjustments(next);
   try {
     localStorage.setItem(adjustStoreName, JSON.stringify(adjustments));
   } catch { /* Ajuste vale só até fechar a página. */ }
-  el("adjustDialog").close();
   render();
+}
+function startWizard() {
+  wizard = {step: "dry", startedAt: Date.now(), dry: null, wet: null};
+  render();
+  el("calibracao").scrollIntoView({behavior: "smooth", block: "start"});
+  refresh();
+}
+function captureStep(force) {
+  if (wizard.step === "review") {
+    calibHistory = [...calibHistory, {at: Date.now(), dry: wizard.dry, wet: wizard.wet}].slice(-CALIB_HISTORY_MAX);
+    try {
+      localStorage.setItem(calibStoreName, JSON.stringify(calibHistory));
+    } catch { /* Histórico só nesta página. */ }
+    const {dry, wet} = wizard;
+    wizard = null;
+    el("calibSubtitle").textContent = "Calibração salva. A umidade de todo o histórico foi recalculada.";
+    saveAdjustments({...adjustments, dry, wet});
+    return;
+  }
+  const stab = stability();
+  const value = stab.stable ? stab.value : force ? median(stepReadings().slice(-CALIB_STABLE_COUNT).map(s => s.adc)) : null;
+  if (value === null) return;
+  if (wizard.step === "dry") wizard = {...wizard, step: "wet", dry: value, startedAt: Date.now()};
+  else wizard = {...wizard, step: "review", wet: value};
+  render();
+}
+el("calibStart").onclick = startWizard;
+el("calibNext").onclick = () => captureStep(false);
+el("calibForce").onclick = () => captureStep(true);
+el("calibBack").onclick = () => {
+  if (wizard.step === "review") wizard = {...wizard, step: "wet", wet: null, startedAt: Date.now()};
+  else wizard = {...wizard, step: "dry", dry: null, startedAt: Date.now()};
+  render();
+};
+el("calibCancel").onclick = () => {
+  wizard = null;
+  el("calibSubtitle").textContent = "Assistente para medir as referências de solo seco (0%) e úmido (100%) do HW-390.";
+  render();
+};
+el("openWizard").onclick = () => {
+  el("adjustDialog").close();
+  startWizard();
 };
 
 // ---- Exportação CSV ----
@@ -631,7 +853,7 @@ async function checkVersion() {
     const {versao} = await response.json();
     if (typeof versao !== "string") return;
     if (siteVersion === null) siteVersion = versao;
-    else if (versao !== siteVersion && !el("adjustDialog").open && !el("settings").open) location.reload();
+    else if (versao !== siteVersion && !wizard && !el("adjustDialog").open && !el("settings").open) location.reload();
   } catch { /* Sem version.json (uso local): segue sem recarregar. */ }
 }
 // Celulares pausam os timers em segundo plano: ao voltar para a aba, atualiza na hora.

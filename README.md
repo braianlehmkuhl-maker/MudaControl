@@ -68,10 +68,16 @@ A umidade é um índice de 0% a 100% entre duas referências de ADC: o **substra
 
 ### Pelo painel (recomendado, sem regravar)
 
-1. Conecte o painel ao canal e clique em **Ajustar umidade**. O quadro **Leitura atual** mostra a mediana do ADC das últimas 5 leituras dos últimos 3 minutos.
-2. Insira a haste no **substrato seco** usado no cultivo, na profundidade de trabalho. Espere a leitura estabilizar (alguns ciclos de 10 s) e clique em **Usar leitura atual** ao lado de *ADC no solo seco*.
-3. Umedeça o mesmo substrato por completo e deixe escorrer o excesso. Com a mesma profundidade, espere estabilizar e clique em **Usar leitura atual** ao lado de *ADC no solo úmido*. Se o painel avisar que a diferença é pequena, confira o contato da haste com o solo, AO, GND e o divisor.
-4. Em **Espécie da muda**, escolha a espécie para preencher a faixa ideal sugerida, ou digite mínimo e máximo (padrão 40–70%). Depois clique em **Salvar**. O painel recalcula a umidade de todo o histórico a partir do ADC (Field 2), mostra o estado **Seco**, **Ideal** ou **Encharcado** e sombreia a faixa no gráfico.
+A seção **Calibração do sensor** do painel tem um assistente em três etapas. Ele mostra o ADC ao vivo num minigráfico e só libera a captura quando a leitura estabiliza: as 4 últimas leituras novas, cerca de 2 minutos, precisam variar no máximo 12 pontos de ADC.
+
+1. Clique em **Iniciar calibração** (ou em **Abrir o assistente de calibração**, dentro de **Ajustar umidade**).
+2. **Solo seco:** insira a haste no **substrato seco** usado no cultivo, na profundidade de trabalho, e não toque nela. Quando a barra ficar verde, clique em **Capturar seco**.
+3. **Solo úmido:** molhe o mesmo substrato até escorrer, espere 10 a 15 minutos para drenar e recoloque a haste na mesma profundidade. Quando estabilizar, clique em **Capturar úmido**.
+4. **Conferir e salvar:** o painel mostra seco, úmido, a sensibilidade (ADC por ponto percentual) e a leitura atual já convertida. Ele avisa se a diferença for pequena, se as etapas parecerem invertidas ou se os valores ficaram muito diferentes da calibração anterior. Clique em **Salvar calibração**: a umidade de todo o histórico é recalculada pelo ADC (Field 2).
+
+O resumo da seção mostra a calibração em uso e o **histórico de calibrações**, com as últimas 8 calibrações. Em cada uma, **Usar** volta àqueles valores. Se precisar, **Capturar sem esperar** aceita a mediana das leituras disponíveis antes de estabilizar. Os valores também podem ser digitados em **Ajustar umidade**.
+
+Em **Ajustar umidade**, escolha a **Espécie da muda** para preencher a faixa ideal sugerida, ou digite mínimo e máximo (padrão 40–70%), e clique em **Salvar**. O painel mostra o estado **Seco**, **Ideal** ou **Encharcado** e sombreia a faixa no gráfico.
 
 | Espécie | Faixa sugerida | Motivo |
 | --- | --- | --- |
@@ -102,7 +108,8 @@ O painel tem:
 - **Histórico de umidade**: períodos de 10 min, 30 min, 6 h, 24 h e 7 dias, com a faixa ideal sombreada. O período de 7 dias usa médias de 10 minutos calculadas pelo ThingSpeak. Linhas interrompidas indicam perda de enlace ou falta de publicação.
 - **Exportar CSV**: baixa as leituras do período selecionado (data e hora, umidade, ADC, RSSI, SNR, enlace e sequência), com `;` como separador e vírgula decimal, pronto para o Excel.
 - **Sinal LoRa**: RSSI (eixo esquerdo, dBm) e SNR (eixo direito, dB) no mesmo período, com a linha tracejada do limite de recepção do SF9 (−12,5 dB). Um SNR que se aproxima dessa linha indica que o enlace está perto do alcance máximo.
-- **Ajustar umidade**: calibração e faixa ideal (veja [Calibrar o HW-390](#calibrar-o-hw-390)).
+- **Calibração do sensor**: assistente guiado seco → úmido → conferir, com ADC ao vivo, detecção de estabilidade e histórico de calibrações (veja [Calibrar o HW-390](#calibrar-o-hw-390)).
+- **Ajustar umidade**: espécie da muda, faixa ideal e digitação manual da calibração.
 
 Se o ESP32 continuar publicando enquanto o rádio perder contato, o painel mostra **Gateway online** e **Enlace LoRa sem sinal**. Após 90 segundos sem publicação, mostra **Gateway sem atualização** e o estado do rádio passa a **Desconhecido**. O histórico mantém o horário das leituras anteriores.
 
